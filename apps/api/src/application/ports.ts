@@ -1,0 +1,121 @@
+import type { DomainEvent } from '../domain/events.js';
+import type { Job } from '../domain/job.js';
+import type { Money } from '../domain/money.js';
+import type { PaymentChannel, PaymentRequest } from '../domain/payment-request.js';
+import type { Quote } from '../domain/quote.js';
+
+// ── Persistencia ─────────────────────────────────────────────────────────────
+// Síncrona a propósito: SQLite embebido (ADR 0003) permite transacciones reales y simples.
+
+export interface QuoteRepository {
+  save(quote: Quote): void;
+  findById(id: string): Quote | null;
+}
+
+export interface PaymentRequestRepository {
+  save(request: PaymentRequest): void;
+  findById(id: string): PaymentRequest | null;
+  findByCodiQrId(codiQrId: string): PaymentRequest | null;
+  findByProviderTransactionId(transactionId: string): PaymentRequest | null;
+  listByQuote(quoteId: string): PaymentRequest[];
+}
+
+export interface JobRepository {
+  /** Falla si la cotización ya tiene trabajo: segunda barrera contra cumplir dos veces. */
+  insert(job: Job): void;
+  findByQuoteId(quoteId: string): Job | null;
+  list(): Job[];
+}
+
+/** Libro de cargos aplicados. La clave primaria es el transactionId de Pey. */
+export interface PaymentLedger {
+  /** true si se registró; false si ese cargo ya estaba aplicado. */
+  recordOnce(entry: {
+    transactionId: string;
+    quoteId: string;
+    amount: Money;
+    channel: PaymentChannel;
+  }): boolean;
+}
+
+/** Bandeja de entrada de webhooks: deduplica entregas por su webhook-id. */
+export interface WebhookInbox {
+  has(deliveryId: string): boolean;
+  record(deliveryId: string, eventType: string, outcome: string): void;
+}
+
+export interface UnitOfWork {
+  run<T>(work: () => T): T;
+}
+
+// ── Proveedor de pagos ───────────────────────────────────────────────────────
+
+export interface CodiCharge {
+  amount: Money;
+  concept: string;
+  numRef: string;
+  expiresInSeconds: number;
+  /** Se devuelve en el webhook como metadata.externalMetadata. */
+  metadata: Record<string, string>;
+}
+
+export interface ConfirmedTransaction {
+  id: string;
+  status: 'PENDING' | 'PAID';
+  /** Monto base que recibe el negocio (sin la comisión que pagó el cliente). */
+  amount: Money;
+  externalMetadata: Record<string, string>;
+}
+
+export interface PaymentGateway {
+  createQr(charge: CodiCharge): Promise<{ codiQrId: string; qrString: string }>;
+  sendPushNotification(
+    charge: CodiCharge & { phone: string },
+  ): Promise<{ transactionId: string; codiId: string }>;
+  getTransaction(transactionId: string): Promise<ConfirmedTransaction | null>;
+}
+
+/** Notificación del proveedor ya autenticada (firma válida) y traducida al lenguaje de la app. */
+export type VerifiedNotification =
+  | {
+      kind: 'payment_received';
+      deliveryId: string;
+      eventType: string;
+      channel: PaymentChannel;
+      transactionId: string;
+      codiQrId?: string;
+      amount: Money;
+      paidAt: Date;
+      externalMetadata: Record<string, string>;
+    }
+  | { kind: 'other'; deliveryId: string; eventType: string };
+
+export interface NotificationReader {
+  /** Lanza InvalidSignatureError si la firma no es válida o es demasiado vieja. */
+  read(rawBody: string, headers: Record<string, string | undefined>): VerifiedNotification;
+}
+
+// ── Efectos ──────────────────────────────────────────────────────────────────
+
+export interface EventPublisher {
+  publish(events: readonly DomainEvent[]): void;
+}
+
+export interface EventStream {
+  subscribe(listener: (event: DomainEvent) => void): () => void;
+}
+
+/** Elige qué cuadrilla se activa para un trabajo. */
+export interface CrewRoster {
+  next(): string;
+}
+
+export interface Clock {
+  now(): Date;
+}
+
+export interface IdGenerator {
+  newId(): string;
+  /** Referencia numérica de 7 dígitos (numRef de CoDi). */
+  numericRef(): string;
+}

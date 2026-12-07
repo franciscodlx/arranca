@@ -1,0 +1,68 @@
+# Arquitectura
+
+Arquitectura limpia (hexagonal). Las dependencias apuntan hacia dentro y ESLint lo verifica
+(`apps/api/eslint.config.mjs`):
+
+```
+main ──▶ presentation ──▶ application ──▶ domain
+  └────▶ infrastructure ──┘
+```
+
+| Capa             | Carpeta                 | Contenido                                                                                                                                              |
+| ---------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `domain`         | `src/domain`            | `Money` (centavos enteros), `MxPhone`, agregado `Quote` (máquina de estados e idempotencia por `transactionId`), `PaymentRequest`, `Job`, eventos.     |
+| `application`    | `src/application`       | Puertos (`ports.ts`) y casos de uso: `CreateQuote`, `RequestPayment`, `HandlePaymentNotification`, `GetQuoteView`, `ListJobs`.                         |
+| `infrastructure` | `src/infrastructure`    | `PeyHttpGateway` (API real), `PeySimulator`, `StandardWebhooks`, `PeyNotificationReader`, repositorios SQLite, bus de eventos en memoria, reloj e ids. |
+| `presentation`   | `src/presentation/http` | Express 5: rutas, validación con zod, SSE, autenticación del negocio y mapeo de errores a HTTP.                                                        |
+| `main`           | `src/main`              | Configuración validada y raíz de composición (`container.ts`): el único lugar que conoce todas las piezas concretas.                                   |
+
+## Máquina de estados de la cotización
+
+```
+AWAITING_DEPOSIT ──anticipo cubierto──▶ IN_PROGRESS ──saldo cubierto──▶ PAID_IN_FULL
+        │                                    ▲
+        └──── anticipo del 100 % ────────────┴──▶ (arranca y se liquida en el mismo pago)
+```
+
+`amountDueNow()` decide qué se cobra: primero el anticipo y después el saldo. Los pagos parciales
+se acumulan; un QR puede pagarse más de una vez, y cada pago trae su propio `transactionId`.
+
+## Flujo del webhook (el camino crítico)
+
+```
+POST /webhooks/pey  (cuerpo crudo)
+ │
+ ├─ PeyNotificationReader
+ │    ├─ StandardWebhooks.verify  → 401 si la firma no coincide o tiene más de 5 min
+ │    └─ zod: codi.qr|pn.payment_received → VerifiedNotification   (otros tipos → «other»)
+ │
+ ├─ inbox.has(webhook-id)?               → 200 duplicate
+ ├─ gateway.getTransaction(id) ≠ PAID     → 503 Retry-After (sin registrar: el reintento vuelve a confirmar)
+ │
+ └─ UnitOfWork (BEGIN IMMEDIATE)
+      ├─ inbox.has otra vez (por si hay carrera)
+      ├─ casar el cobro: metadata.paymentRequestId → codiQrId → transactionId
+      ├─ ledger.recordOnce(transactionId)  ← la PK impide aplicar dos veces
+      ├─ quote.applyPayment(...)           ← idempotente también en el dominio
+      ├─ WorkStarted → Job (UNIQUE quote_id) + cuadrilla por turnos
+      └─ inbox.record(webhook-id, outcome)
+   COMMIT ──▶ publish(events) ──▶ SSE del cliente y del tablero
+```
+
+Los eventos se publican **después** del commit. Así una pantalla nunca muestra un arranque que
+la base de datos revirtió.
+
+## Persistencia
+
+SQLite (better-sqlite3), con migraciones versionadas por `PRAGMA user_version`. Tablas: `quotes`
+(snapshot JSON), `payment_requests` (índices únicos por `codi_qr_id` y `provider_tx_id`),
+`payment_ledger` (PK `transaction_id`), `jobs` (UNIQUE `quote_id`) y `webhook_inbox`
+(PK `delivery_id`). Ver [ADR 0003](adr/0003-sqlite-embebido.md).
+
+## Seguridad
+
+- **Secretos:** `.env` fuera de git. pino oculta el token del negocio, la API key y el secreto del webhook en los logs.
+- **Enlace del cliente:** UUID v4 inadivinable. Lo que muestra no expone el celular (aparece enmascarado).
+- **Rutas del negocio:** `Bearer ADMIN_TOKEN`, comparado en tiempo constante.
+- **Abuso del endpoint público de cobro:** como máximo `MAX_REQUESTS_PER_QUOTE` cobros por cotización. Evita usarlo para mandar notificaciones a celulares ajenos.
+- **Anti-replay:** ventana de 5 minutos y deduplicación por `webhook-id`.

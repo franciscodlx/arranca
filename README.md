@@ -1,0 +1,98 @@
+# Arranca
+
+> **El pago confirma, el trabajo arranca.**
+> Hackatón México 2026 · CoDi + API de Pey · caso **03 «Cotización que arranca el trabajo»**
+> (que también cubre el **04, anticipo**, y el **05, cobro al entregar**).
+
+Un plomero, una electricista o un taller cotizan desde el celular. El cliente abre un enlace, ve
+la cotización y paga el anticipo con **CoDi**: escanea un QR o recibe la solicitud de pago directo
+en su app bancaria. Cuando el banco confirma, pasan tres cosas a la vez, sin que nadie toque nada:
+
+1. **Arranca el trabajo:** la cotización pasa a «en curso».
+2. **Se activa un equipo:** se asigna una cuadrilla, que aparece en el tablero en vivo.
+3. **Cambia la experiencia en vivo:** la pantalla del cliente pasa a «tu trabajo ya arrancó».
+
+Al entregar, el saldo se cobra con una notificación CoDi al celular, y la cotización queda liquidada.
+
+```
+Negocio ──cotiza──▶ Enlace del cliente ──QR / notificación CoDi──▶ Banco
+                                                                 │
+          Tablero del equipo ◀──SSE── Arranca ◀──webhook firmado──┘ (Pey)
+          Pantalla del cliente ◀─SSE─┘   │
+                                         ├─ verifica la firma (Standard Webhooks)
+                                         ├─ confirma la transacción en la API de Pey
+                                         └─ cumple UNA sola vez (bandeja + libro + máquina de estados)
+```
+
+## Lo que pide el reto y dónde está
+
+| Criterio                                       | Cómo lo resolvemos                                                                                                                                                                                                 |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Una pantalla, un cobro, una acción comprobable | Enlace del cliente → anticipo CoDi → trabajo y cuadrilla en el tablero (`pnpm demo` lo recorre completo).                                                                                                          |
+| Confirmar el pago en el servidor               | Firma verificada sobre el cuerpo crudo y re-consulta de `GET /transaction/{id}` hasta ver `PAID`. Si aún no está, responde `503 Retry-After` y no cumple. [ADR 0002](docs/adr/0002-confirmacion-e-idempotencia.md) |
+| No cumplir dos veces el mismo cargo            | Tres barreras en una transacción SQLite: `webhook-id` en la bandeja, `transactionId` como PK del libro y un trabajo por cotización. Probado con 3 entregas del mismo webhook y con reenvíos que traen otro id.     |
+| Probar las notificaciones antes de la demo     | Simulador que firma igual que Pey y entrega al endpoint real. En producción, `pnpm` + el túnel del homelab con un cargo de $1. [ADR 0004](docs/adr/0004-simulador-de-pey.md)                                       |
+
+## Empezar en 1 minuto (simulador, sin dinero real)
+
+```bash
+pnpm install
+cp .env.example .env        # PEY_MODE=simulator por defecto
+pnpm dev                    # http://localhost:7250
+pnpm demo                   # en otra terminal: recorrido completo con eventos en vivo
+```
+
+## Dónde van tus credenciales de Pey
+
+En **`.env` en la raíz del repo**. Está en `.gitignore`, así que nunca entra en un commit.
+
+| Variable             | De dónde sale                                                                                                                              |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `PEY_API_KEY`        | portal.pey.mx → Desarrollador → API Keys.                                                                                                  |
+| `PEY_WEBHOOK_SECRET` | Engrane de la API key → «URL del Webhook» → **Crear Secreto de Webhook**. Se muestra **una sola vez** (`whsec_…`): cópialo en ese momento. |
+| `ADMIN_TOKEN`        | Lo generas tú: `openssl rand -base64 24`.                                                                                                  |
+| `PEY_MODE`           | `simulator` (desarrollo) o `live` (cobros reales).                                                                                         |
+
+**URL del webhook en el portal:** `https://arranca.franciscodlx.dev/webhooks/pey` (el túnel del
+homelab; ver Roadmap, iteración 3). Pey permite un webhook por API key.
+
+En `live`, la app no arranca si falta `PEY_API_KEY`, si `PEY_WEBHOOK_SECRET` no empieza con
+`whsec_` o si `ADMIN_TOKEN` tiene menos de 16 caracteres. Pey **no tiene sandbox**: prueba en
+producción con montos de $1.
+
+## API
+
+| Método | Ruta                               | Quién             | Qué hace                                                       |
+| ------ | ---------------------------------- | ----------------- | -------------------------------------------------------------- |
+| POST   | `/api/quotes`                      | negocio (Bearer)  | Crea la cotización y devuelve el enlace del cliente.           |
+| GET    | `/api/jobs`                        | negocio           | Trabajos arrancados.                                           |
+| GET    | `/api/board/stream?token=`         | negocio           | SSE del tablero del equipo.                                    |
+| GET    | `/api/quotes/:id`                  | cliente (enlace)  | Vista de la cotización: lo que toca pagar, pagos, cuadrilla.   |
+| POST   | `/api/quotes/:id/payment-requests` | cliente           | `{ "channel": "qr" }` o `{ "channel": "push", "phone": "…" }`. |
+| GET    | `/api/quotes/:id/stream`           | cliente           | SSE: la pantalla cambia sola cuando llega el pago.             |
+| POST   | `/webhooks/pey`                    | Pey               | Webhook firmado (Standard Webhooks).                           |
+| POST   | `/dev/pey/simulate`                | solo en simulador | «Paga» un cobro: `{ paymentRequestId, amount?, deliveries? }`. |
+| GET    | `/healthz`                         | —                 | Estado y modo.                                                 |
+
+## Calidad
+
+```bash
+pnpm check            # tipos + lint (fronteras de capas) + prettier + pruebas
+pnpm --filter @arranca/api test:coverage
+```
+
+- **Arquitectura limpia** (dominio → aplicación → infraestructura/presentación → main), con fronteras
+  verificadas por ESLint. Ver [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+- **Husky:** `pre-commit` formatea lo que está en stage, `commit-msg` exige Conventional Commits y
+  `pre-push` corre `pnpm check`.
+- **ADRs** en [docs/adr](docs/adr).
+
+## Roadmap por iteraciones
+
+| #   | Iteración                  | Contenido                                                                                                                                                                                | Estado    |
+| --- | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| 1   | Núcleo y cobro verificable | Dominio (dinero en centavos, máquina de estados), casos de uso, adaptador de Pey (QR, notificación, confirmación), Standard Webhooks, simulador, SQLite, SSE, 59 pruebas. ADR 0001–0005. | ✅ hecha  |
+| 2   | Experiencia accesible      | Web (React + Vite): app del negocio, enlace del cliente (QR + «cóbrame en mi celular») y tablero en vivo. WCAG AA, lectura en voz alta, alto contraste. Playwright E2E.                  | siguiente |
+| 3   | Homelab y dinero real      | Docker + Cloudflare Tunnel (`arranca.franciscodlx.dev`), webhook registrado en Pey, prueba con un cargo real de $1, stub de CI en el hub `ci/`.                                          | pendiente |
+| 4   | IA: cotizar hablando       | Dictas «cambiar calentador de 6 litros, 3200 más 800 de instalación» y Claude arma los conceptos (salida estructurada). Lealtad: sellos por trabajo pagado.                              | pendiente |
+| 5   | Pulido de demo             | Guion de 3 minutos, métricas (tiempo de pago a arranque), modo presentador.                                                                                                              | pendiente |

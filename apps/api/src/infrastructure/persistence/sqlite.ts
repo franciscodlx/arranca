@@ -1,0 +1,262 @@
+import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+import Database from 'better-sqlite3';
+import type {
+  JobRepository,
+  PaymentLedger,
+  PaymentRequestRepository,
+  QuoteRepository,
+  UnitOfWork,
+  WebhookInbox,
+} from '../../application/ports.js';
+import type { Job } from '../../domain/job.js';
+import { Money } from '../../domain/money.js';
+import type { PaymentChannel, PaymentRequest } from '../../domain/payment-request.js';
+import { Quote, type QuoteSnapshot } from '../../domain/quote.js';
+
+type Db = Database.Database;
+
+const MIGRATIONS: readonly string[] = [
+  `CREATE TABLE quotes (
+     id TEXT PRIMARY KEY,
+     status TEXT NOT NULL,
+     snapshot TEXT NOT NULL,
+     created_at TEXT NOT NULL
+   );
+   CREATE TABLE payment_requests (
+     id TEXT PRIMARY KEY,
+     quote_id TEXT NOT NULL REFERENCES quotes(id),
+     codi_qr_id TEXT UNIQUE,
+     provider_tx_id TEXT UNIQUE,
+     status TEXT NOT NULL,
+     snapshot TEXT NOT NULL,
+     created_at TEXT NOT NULL
+   );
+   CREATE INDEX payment_requests_quote ON payment_requests(quote_id, created_at);
+   -- Libro de cargos: la PK sobre el transactionId de Pey es la garantía final de no cumplir dos veces.
+   CREATE TABLE payment_ledger (
+     transaction_id TEXT PRIMARY KEY,
+     quote_id TEXT NOT NULL REFERENCES quotes(id),
+     amount_cents INTEGER NOT NULL,
+     channel TEXT NOT NULL,
+     recorded_at TEXT NOT NULL
+   );
+   -- Un trabajo por cotización.
+   CREATE TABLE jobs (
+     id TEXT PRIMARY KEY,
+     quote_id TEXT NOT NULL UNIQUE REFERENCES quotes(id),
+     crew TEXT NOT NULL,
+     title TEXT NOT NULL,
+     customer_name TEXT NOT NULL,
+     dispatched_at TEXT NOT NULL
+   );
+   CREATE TABLE webhook_inbox (
+     delivery_id TEXT PRIMARY KEY,
+     event_type TEXT NOT NULL,
+     outcome TEXT NOT NULL,
+     received_at TEXT NOT NULL
+   );`,
+];
+
+export function openDatabase(path: string): Db {
+  if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
+  const db = new Database(path);
+  db.pragma('journal_mode = WAL');
+  db.pragma('foreign_keys = ON');
+  db.pragma('busy_timeout = 5000');
+  migrate(db);
+  return db;
+}
+
+function migrate(db: Db): void {
+  const current = db.pragma('user_version', { simple: true }) as number;
+  MIGRATIONS.slice(current).forEach((sql, i) => {
+    db.transaction(() => {
+      db.exec(sql);
+      db.pragma(`user_version = ${current + i + 1}`);
+    })();
+  });
+}
+
+export class SqliteUnitOfWork implements UnitOfWork {
+  constructor(private readonly db: Db) {}
+
+  run<T>(work: () => T): T {
+    // IMMEDIATE: toma el candado de escritura al empezar; dos webhooks no se intercalan.
+    return this.db.transaction(work).immediate();
+  }
+}
+
+export class SqliteQuoteRepository implements QuoteRepository {
+  constructor(private readonly db: Db) {}
+
+  save(quote: Quote): void {
+    const s = quote.toSnapshot();
+    this.db
+      .prepare(
+        `INSERT INTO quotes (id, status, snapshot, created_at) VALUES (?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET status = excluded.status, snapshot = excluded.snapshot`,
+      )
+      .run(s.id, s.status, JSON.stringify(s), s.createdAt);
+  }
+
+  findById(id: string): Quote | null {
+    const row = this.db.prepare('SELECT snapshot FROM quotes WHERE id = ?').get(id) as
+      { snapshot: string } | undefined;
+    return row ? Quote.fromSnapshot(JSON.parse(row.snapshot) as QuoteSnapshot) : null;
+  }
+}
+
+interface RequestRow {
+  snapshot: string;
+}
+
+interface StoredRequest extends Omit<PaymentRequest, 'amount' | 'createdAt' | 'expiresAt'> {
+  amountCents: number;
+  createdAt: string;
+  expiresAt: string;
+}
+
+function toRequest(row: RequestRow | undefined): PaymentRequest | null {
+  if (!row) return null;
+  const { amountCents, createdAt, expiresAt, ...rest } = JSON.parse(row.snapshot) as StoredRequest;
+  return {
+    ...rest,
+    amount: Money.ofCents(amountCents),
+    createdAt: new Date(createdAt),
+    expiresAt: new Date(expiresAt),
+  };
+}
+
+export class SqlitePaymentRequestRepository implements PaymentRequestRepository {
+  constructor(private readonly db: Db) {}
+
+  save(r: PaymentRequest): void {
+    const { amount, createdAt, expiresAt, ...rest } = r;
+    const stored: StoredRequest = {
+      ...rest,
+      amountCents: amount.cents,
+      createdAt: createdAt.toISOString(),
+      expiresAt: expiresAt.toISOString(),
+    };
+    this.db
+      .prepare(
+        `INSERT INTO payment_requests (id, quote_id, codi_qr_id, provider_tx_id, status, snapshot, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET status = excluded.status, snapshot = excluded.snapshot`,
+      )
+      .run(
+        r.id,
+        r.quoteId,
+        r.providerRef.codiQrId ?? null,
+        r.providerRef.transactionId ?? null,
+        r.status,
+        JSON.stringify(stored),
+        stored.createdAt,
+      );
+  }
+
+  findById(id: string): PaymentRequest | null {
+    return toRequest(
+      this.db.prepare('SELECT snapshot FROM payment_requests WHERE id = ?').get(id) as RequestRow,
+    );
+  }
+
+  findByCodiQrId(codiQrId: string): PaymentRequest | null {
+    return toRequest(
+      this.db
+        .prepare('SELECT snapshot FROM payment_requests WHERE codi_qr_id = ?')
+        .get(codiQrId) as RequestRow,
+    );
+  }
+
+  findByProviderTransactionId(transactionId: string): PaymentRequest | null {
+    return toRequest(
+      this.db
+        .prepare('SELECT snapshot FROM payment_requests WHERE provider_tx_id = ?')
+        .get(transactionId) as RequestRow,
+    );
+  }
+
+  listByQuote(quoteId: string): PaymentRequest[] {
+    const rows = this.db
+      .prepare('SELECT snapshot FROM payment_requests WHERE quote_id = ? ORDER BY created_at, rowid')
+      .all(quoteId) as RequestRow[];
+    return rows.flatMap((row) => toRequest(row) ?? []);
+  }
+}
+
+export class SqlitePaymentLedger implements PaymentLedger {
+  constructor(private readonly db: Db) {}
+
+  recordOnce(entry: {
+    transactionId: string;
+    quoteId: string;
+    amount: Money;
+    channel: PaymentChannel;
+  }): boolean {
+    const result = this.db
+      .prepare(
+        `INSERT INTO payment_ledger (transaction_id, quote_id, amount_cents, channel, recorded_at)
+         VALUES (?, ?, ?, ?, ?) ON CONFLICT(transaction_id) DO NOTHING`,
+      )
+      .run(entry.transactionId, entry.quoteId, entry.amount.cents, entry.channel, new Date().toISOString());
+    return result.changes === 1;
+  }
+}
+
+interface JobRow {
+  id: string;
+  quote_id: string;
+  crew: string;
+  title: string;
+  customer_name: string;
+  dispatched_at: string;
+}
+
+const toJob = (r: JobRow): Job => ({
+  id: r.id,
+  quoteId: r.quote_id,
+  crew: r.crew,
+  title: r.title,
+  customerName: r.customer_name,
+  dispatchedAt: new Date(r.dispatched_at),
+});
+
+export class SqliteJobRepository implements JobRepository {
+  constructor(private readonly db: Db) {}
+
+  insert(job: Job): void {
+    this.db
+      .prepare(
+        'INSERT INTO jobs (id, quote_id, crew, title, customer_name, dispatched_at) VALUES (?, ?, ?, ?, ?, ?)',
+      )
+      .run(job.id, job.quoteId, job.crew, job.title, job.customerName, job.dispatchedAt.toISOString());
+  }
+
+  findByQuoteId(quoteId: string): Job | null {
+    const row = this.db.prepare('SELECT * FROM jobs WHERE quote_id = ?').get(quoteId) as JobRow | undefined;
+    return row ? toJob(row) : null;
+  }
+
+  list(): Job[] {
+    return (this.db.prepare('SELECT * FROM jobs ORDER BY dispatched_at DESC').all() as JobRow[]).map(toJob);
+  }
+}
+
+export class SqliteWebhookInbox implements WebhookInbox {
+  constructor(private readonly db: Db) {}
+
+  has(deliveryId: string): boolean {
+    return this.db.prepare('SELECT 1 FROM webhook_inbox WHERE delivery_id = ?').get(deliveryId) !== undefined;
+  }
+
+  record(deliveryId: string, eventType: string, outcome: string): void {
+    this.db
+      .prepare(
+        `INSERT INTO webhook_inbox (delivery_id, event_type, outcome, received_at) VALUES (?, ?, ?, ?)
+         ON CONFLICT(delivery_id) DO NOTHING`,
+      )
+      .run(deliveryId, eventType, outcome, new Date().toISOString());
+  }
+}

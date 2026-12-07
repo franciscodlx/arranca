@@ -1,0 +1,33 @@
+{
+  "name": "arranca",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Arranca: el pago CoDi confirmado arranca el trabajo. Cotización → anticipo por CoDi (QR o notificación al celular) → cuadrilla activada y experiencia en vivo. Hackatón México 2026 con la API de Pey.",
+  "type": "module",
+  "packageManager": "pnpm@12.4.2",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "prepare": "husky",
+    "dev": "pnpm --filter @arranca/api dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "pnpm -r lint",
+    "test": "pnpm -r test",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test",
+    "demo": "pnpm --filter @arranca/api demo"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "21.3.0",
+    "@commitlint/config-conventional": "21.3.0",
+    "husky": "9.1.7",
+    "lint-staged": "17.7.0",
+    "prettier": "3.10.1"
+  },
+  "lint-staged": {
+    "*.{ts,tsx,js,mjs,json,md,yml,yaml,css,html}": "prettier --write"
+  }
+}

@@ -1,0 +1,24 @@
+# CLAUDE.md — Arranca
+
+Hackatón México 2026: cotización → anticipo CoDi (API de Pey) → trabajo arrancado, cuadrilla
+activada y pantalla del cliente en vivo. Guía de usuario: `README.md`. Arquitectura:
+`docs/ARCHITECTURE.md`. Decisiones: `docs/adr/`.
+
+## Reglas
+
+- **Nunca `git commit` ni `git push`**: el usuario hace los commits. Al cerrar cada iteración, entrega el mensaje (Conventional Commits, en español) y cómo probar.
+- **Secretos:** `.env` en la raíz (`PEY_API_KEY`, `PEY_WEBHOOK_SECRET`, `ADMIN_TOKEN`). No lo leas ni imprimas valores; si necesitas comprobarlo, revisa solo que exista o su longitud.
+- **Dinero real:** `PEY_MODE=live` cobra de verdad (Pey no tiene sandbox). No ejecutes cobros live sin que el usuario lo pida. Para todo lo demás usa el simulador.
+- **Capas:** domain ← application ← (infrastructure | presentation) ← main. ESLint lo hace cumplir; no lo desactives.
+- **Dinero en centavos** (`Money`) dentro del dominio. A pesos con decimales solo en los bordes (Pey, HTTP).
+- **Idempotencia** (ADR 0002): cualquier efecto nuevo de un pago se escribe dentro de la `UnitOfWork` de `HandlePaymentNotification` y se publica después del commit.
+
+## Comandos (desde la raíz)
+
+- `pnpm dev` (puerto 7250) · `pnpm demo` (recorrido con el simulador) · `pnpm check` (tipos, lint, prettier y pruebas).
+- `pnpm --filter @arranca/api test:coverage`.
+
+## Contexto
+
+- Docs de Pey: https://docs.pey.mx (OpenAPI en /openapi.json). Webhooks: Standard Webhooks, encabezados `webhook-id`, `webhook-timestamp` y `webhook-signature`.
+- better-sqlite3 está fijado en 12.4.1: la 13.x truena (SIGSEGV) con Node 22.12 en macOS.
