@@ -38,9 +38,7 @@ export function errorHandler(logger: Logger) {
       res.status(400).json({ error: { type: 'MALFORMED', message: error.message } });
     } else if (error instanceof PaymentProviderError) {
       logger.error({ status: error.status, type: error.providerType }, error.message);
-      res.status(502).json({
-        error: { type: 'PROVIDER_ERROR', message: 'El banco no pudo procesar el cobro. Intenta de nuevo.' },
-      });
+      sendProviderError(res, error);
     } else if (error instanceof SyntaxError) {
       res.status(400).json({ error: { type: 'INVALID_JSON', message: 'JSON inválido' } });
     } else {
@@ -48,4 +46,34 @@ export function errorHandler(logger: Logger) {
       res.status(500).json({ error: { type: 'INTERNAL', message: 'Algo salió mal' } });
     }
   };
+}
+
+/**
+ * Nunca respondemos 502/504: detrás de Cloudflare esos estados se reemplazan por su página de error
+ * y el cliente pierde el mensaje. Pey rechazó (4xx) → 424, el problema es de configuración o de datos
+ * y reintentar no sirve. Pey caído o lento (5xx, red) → 503 con Retry-After.
+ */
+function sendProviderError(res: Response, error: PaymentProviderError): void {
+  const rejected = error.status !== undefined && error.status >= 400 && error.status < 500;
+  if (rejected) {
+    const codiDisabled = /codi/i.test(error.message) && /enabled|habilitad|activ/i.test(error.message);
+    res.status(424).json({
+      error: {
+        type: codiDisabled ? 'CODI_NOT_ENABLED' : 'PROVIDER_REJECTED',
+        message: codiDisabled
+          ? 'Este negocio todavía no tiene CoDi activado. Avísale para que lo active y vuelve a intentar.'
+          : 'El banco rechazó el cobro. Avísale al negocio.',
+      },
+    });
+    return;
+  }
+  res
+    .status(503)
+    .set('Retry-After', '30')
+    .json({
+      error: {
+        type: 'PROVIDER_UNAVAILABLE',
+        message: 'El banco no respondió. Intenta de nuevo en un momento.',
+      },
+    });
 }

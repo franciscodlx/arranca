@@ -2,6 +2,7 @@ import type { Express } from 'express';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { ConfirmedTransaction, PaymentGateway } from '../../src/application/ports.js';
+import { PaymentProviderError } from '../../src/application/errors.js';
 import { Money } from '../../src/domain/money.js';
 import { loadConfig } from '../../src/main/config.js';
 import { buildContainer } from '../../src/main/container.js';
@@ -292,6 +293,33 @@ describe('Bordes HTTP', () => {
     expect(
       (await request(app).post(`/api/quotes/${quote.id}/payment-requests`).send({ channel: 'qr' })).status,
     ).toBe(429);
+  });
+
+  it('traduce los errores de Pey sin usar 502 (Cloudflare lo tapa con su página)', async () => {
+    const failing = (error: PaymentProviderError): PaymentGateway => ({
+      createQr: () => Promise.reject(error),
+      sendPushNotification: () => Promise.reject(error),
+      getTransaction: () => Promise.resolve(null),
+      listQrTransactions: () => Promise.resolve([]),
+    });
+    const codiOff = boot(
+      {},
+      failing(new PaymentProviderError('API key does not have CoDi enabled', 400, 'INVALID_STATE')),
+    );
+    const q1 = (await createQuote(codiOff.app)).quote;
+    const rejected = await request(codiOff.app)
+      .post(`/api/quotes/${q1.id}/payment-requests`)
+      .send({ channel: 'qr' });
+    expect(rejected.status).toBe(424);
+    expect(rejected.body.error.type).toBe('CODI_NOT_ENABLED');
+
+    const down = boot({}, failing(new PaymentProviderError('Pey no respondió: timeout')));
+    const q2 = (await createQuote(down.app)).quote;
+    const unavailable = await request(down.app)
+      .post(`/api/quotes/${q2.id}/payment-requests`)
+      .send({ channel: 'qr' });
+    expect(unavailable.status).toBe(503);
+    expect(unavailable.headers['retry-after']).toBe('30');
   });
 
   it('informa el modo en /healthz y oculta el simulador en live', async () => {

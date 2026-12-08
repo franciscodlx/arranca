@@ -95,6 +95,12 @@ Diagnóstico rápido:
 | `403` / página de Cloudflare | Bot Fight Mode o el WAF bloquea el POST de Pey. Agrega una regla _Skip_ para la ruta `/webhooks/pey`. |
 | `200 unmatched`              | El pago no corresponde a ningún cobro de Arranca (por ejemplo, un QR creado en otro sistema).         |
 
+Si al generar el cobro la app responde **424 `CODI_NOT_ENABLED`**, Pey contestó
+`API key does not have CoDi enabled`: la cuenta o la API key aún no tienen CoDi habilitado en
+portal.pey.mx. No es un problema de la app. Hasta que Pey lo active no se pueden crear QR ni
+notificaciones al celular. (La app nunca responde 502/504, porque Cloudflare los reemplaza por su
+página de error y se pierde el mensaje.)
+
 ## Operación
 
 ```bash
