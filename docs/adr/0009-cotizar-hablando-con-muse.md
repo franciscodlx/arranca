@@ -20,12 +20,15 @@ no responda en plena demo y que el dictado (datos del cliente) salga del servido
   borrador se convierte en un cobro.
 - **Meta Muse por la Meta Model API** (`POST https://api.meta.ai/v1/chat/completions`, compatible
   con OpenAI), con `fetch` nativo y sin SDK, igual que `ai/muse-mcp-agent`. Modelo `muse-spark-1.3`
-  (`MUSE_MODEL`) con **`reasoning_effort: low`** (`MUSE_REASONING_EFFORT`): Muse siempre razona y su
-  valor por defecto (`high`) retrasa la respuesta varios segundos mientras el negocio espera.
-- **Salida estructurada con una función forzada:** el esquema Zod del borrador se convierte a JSON
-  Schema (`z.toJSONSchema`) y se declara como la herramienta `armar_cotizacion` con
-  `tool_choice` forzado. Los argumentos se validan con el mismo esquema Zod; si el modelo contesta
-  en texto, se intenta leer el JSON del texto. Lo que no cumple el esquema no llega como borrador.
+  (`MUSE_MODEL`) con **`reasoning_effort: minimal`** (`MUSE_REASONING_EFFORT`): Muse siempre razona
+  y su valor por defecto (`high`) retrasa la respuesta mientras el negocio espera. Medido el
+  2026-12-08 con un dictado de tres conceptos, cliente y celular: `low` 12.5 s, `minimal` 2.6 s, con
+  el mismo borrador. Timeout de 20 s; después cae al lector por reglas.
+- **Salida estructurada con `response_format: json_schema` (`strict`):** el esquema Zod del borrador
+  se convierte a JSON Schema (`z.toJSONSchema`, sin `$schema`) y la respuesta se valida con el mismo
+  esquema Zod. Lo que no cumple el esquema no llega como borrador. Descartamos forzar una función:
+  la Meta Model API responde 400 a cualquier `tool_choice` distinto de `"auto"` (probado el
+  2026-12-08).
   Un rechazo (`refusal`) o un corte (`finish_reason: length`) también cuentan como fallo.
 - **La salida del modelo no es confiable:** `sanitize()` recorta textos, redondea montos a centavos,
   exige cantidades enteras, descarta conceptos vacíos y valida el celular (10 dígitos) y el anticipo

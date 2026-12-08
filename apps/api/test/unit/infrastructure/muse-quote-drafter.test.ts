@@ -23,25 +23,15 @@ function fakeFetch(reply: () => Promise<Response>) {
 
 const json = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status }));
 
-const toolReply = (args: unknown) =>
-  json({
-    choices: [
-      {
-        finish_reason: 'tool_calls',
-        message: {
-          content: null,
-          tool_calls: [{ function: { name: 'armar_cotizacion', arguments: JSON.stringify(args) } }],
-        },
-      },
-    ],
-  });
+const reply = (draft: unknown) =>
+  json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(draft) } }] });
 
 const drafter = (fetch: typeof globalThis.fetch) =>
   new MuseQuoteDrafter({ apiKey: 'LLM_test', model: 'muse-spark-1.3', fetch });
 
 describe('MuseQuoteDrafter', () => {
-  it('fuerza la función del borrador con esfuerzo bajo y el dictado como datos', async () => {
-    const { fetch, calls } = fakeFetch(() => toolReply(parsed));
+  it('pide JSON con el esquema del borrador, esfuerzo mínimo y el dictado como datos', async () => {
+    const { fetch, calls } = fakeFetch(() => reply(parsed));
     expect(await drafter(fetch).draft('calentador 3200')).toEqual(parsed);
 
     const call = calls[0];
@@ -50,18 +40,25 @@ describe('MuseQuoteDrafter', () => {
     const body = JSON.parse(call?.init.body as string) as {
       model: string;
       reasoning_effort: string;
-      tools: { function: { name: string; parameters: { properties: object } } }[];
-      tool_choice: { function: { name: string } };
+      tool_choice?: unknown;
+      response_format: {
+        type: string;
+        json_schema: { strict: boolean; schema: { $schema?: string; properties: object } };
+      };
       messages: { content: string }[];
     };
     expect(body.model).toBe('muse-spark-1.3');
-    expect(body.reasoning_effort).toBe('low');
-    expect(body.tool_choice.function.name).toBe('armar_cotizacion');
-    expect(Object.keys(body.tools[0]?.function.parameters.properties ?? {})).toContain('items');
+    expect(body.reasoning_effort).toBe('minimal');
+    // Muse rechaza (400) cualquier tool_choice distinto de «auto».
+    expect(body.tool_choice).toBeUndefined();
+    expect(body.response_format.type).toBe('json_schema');
+    expect(body.response_format.json_schema.strict).toBe(true);
+    expect(body.response_format.json_schema.schema.$schema).toBeUndefined();
+    expect(Object.keys(body.response_format.json_schema.schema.properties)).toContain('items');
     expect(body.messages[1]?.content).toBe('<dictado>\ncalentador 3200\n</dictado>');
   });
 
-  it('acepta el JSON en el texto si el modelo no llamó a la función', async () => {
+  it('tolera texto alrededor del JSON', async () => {
     const { fetch } = fakeFetch(() =>
       json({ choices: [{ message: { content: `Listo:\n${JSON.stringify(parsed)}` } }] }),
     );
@@ -69,7 +66,7 @@ describe('MuseQuoteDrafter', () => {
   });
 
   it('una respuesta fuera del esquema, un rechazo o un corte no llegan como borrador', async () => {
-    const wrongShape = fakeFetch(() => toolReply({ title: 'x', items: 'no' })).fetch;
+    const wrongShape = fakeFetch(() => reply({ title: 'x', items: 'no' })).fetch;
     await expect(drafter(wrongShape).draft('x')).rejects.toBeInstanceOf(DraftUnavailableError);
 
     const refusal = fakeFetch(() => json({ choices: [{ message: { refusal: 'no' } }] })).fetch;
@@ -83,7 +80,7 @@ describe('MuseQuoteDrafter', () => {
 
   it('errores HTTP y de red se traducen a DraftUnavailableError', async () => {
     const http = fakeFetch(() => json({ error: { message: 'bad key' } }, 401)).fetch;
-    await expect(drafter(http).draft('x')).rejects.toThrow('Muse respondió 401');
+    await expect(drafter(http).draft('x')).rejects.toThrow('Muse respondió 401: bad key');
 
     const down = fakeFetch(() => Promise.reject(new TypeError('fetch failed'))).fetch;
     await expect(drafter(down).draft('x')).rejects.toThrow('error de red con Muse');

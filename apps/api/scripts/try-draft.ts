@@ -8,7 +8,7 @@ import { MuseQuoteDrafter, type MuseReasoningEffort } from '../src/infrastructur
 
 const text = process.argv.slice(2).join(' ') || 'Cambiar calentador de 6 litros, 3200 más 800 de instalación';
 const model = process.env['MUSE_MODEL'] ?? 'muse-spark-1.3';
-const reasoningEffort = (process.env['MUSE_REASONING_EFFORT'] ?? 'low') as MuseReasoningEffort;
+const reasoningEffort = (process.env['MUSE_REASONING_EFFORT'] ?? 'minimal') as MuseReasoningEffort;
 const drafter = new MuseQuoteDrafter({
   apiKey: process.env['MUSE_API_KEY'] ?? '',
   model,

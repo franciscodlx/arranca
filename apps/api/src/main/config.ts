@@ -27,7 +27,7 @@ const schema = z
     MUSE_API_KEY: z.string().optional(),
     MUSE_BASE_URL: z.url().default('https://api.meta.ai/v1'),
     MUSE_MODEL: z.string().min(1).default('muse-spark-1.3'),
-    MUSE_REASONING_EFFORT: z.enum(['minimal', 'low', 'medium', 'high']).default('low'),
+    MUSE_REASONING_EFFORT: z.enum(['minimal', 'low', 'medium', 'high']).default('minimal'),
     LOYALTY_GOAL: z.coerce.number().int().min(2).max(20).default(5),
     LOYALTY_REWARD_PERCENT: z.coerce.number().int().min(1).max(50).default(10),
     LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
