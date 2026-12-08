@@ -28,6 +28,7 @@ export interface HttpDeps {
   events: EventStream;
   adminToken: string;
   publicBaseUrl: string;
+  businessName: string;
   logger: Logger;
   /** Solo en PEY_MODE=simulator. */
   simulate?: SimulatePayment;
@@ -46,10 +47,18 @@ export function createHttpApp(deps: HttpDeps): Express {
   const admin = requireAdmin(deps.adminToken);
   app.disable('x-powered-by');
   app.set('trust proxy', 'loopback, uniquelocal');
-  app.use(helmet({ contentSecurityPolicy: false }));
+  app.use(
+    helmet({
+      // CSP estricta: solo scripts propios; QR como data: URL. Sin upgrade-insecure-requests
+      // para que funcione en http://localhost (en producción TLS lo pone Cloudflare).
+      contentSecurityPolicy: {
+        directives: { 'img-src': ["'self'", 'data:'], upgradeInsecureRequests: null },
+      },
+    }),
+  );
 
   app.get('/healthz', (_req, res) => {
-    res.json({ ok: true, mode: deps.simulate ? 'simulator' : 'live' });
+    res.json({ ok: true, mode: deps.simulate ? 'simulator' : 'live', businessName: deps.businessName });
   });
 
   // ── Webhook de Pey: cuerpo CRUDO (la firma se calcula sobre los bytes exactos) ──
@@ -130,8 +139,20 @@ export function createHttpApp(deps: HttpDeps): Express {
 
   if (deps.staticDir) {
     const dir = deps.staticDir;
-    app.use(express.static(dir, { index: 'index.html', maxAge: '1h' }));
-    app.get(/^\/(?!api|webhooks|dev).*/, (_req, res) => {
+    // Los assets llevan hash en el nombre (inmutables); index.html siempre se revalida tras un deploy.
+    app.use(
+      express.static(dir, {
+        index: false,
+        setHeaders: (res, path) => {
+          res.setHeader(
+            'Cache-Control',
+            path.includes('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
+          );
+        },
+      }),
+    );
+    app.get(/^\/(?!api\/|webhooks\/|dev\/).*/, (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache');
       res.sendFile('index.html', { root: dir });
     });
   }

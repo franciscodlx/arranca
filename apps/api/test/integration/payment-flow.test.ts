@@ -294,7 +294,11 @@ describe('Bordes HTTP', () => {
   });
 
   it('informa el modo en /healthz y oculta el simulador en live', async () => {
-    expect((await request(boot().app).get('/healthz')).body).toEqual({ ok: true, mode: 'simulator' });
+    expect((await request(boot().app).get('/healthz')).body).toEqual({
+      ok: true,
+      mode: 'simulator',
+      businessName: 'Taller Arranca',
+    });
     const live = boot({
       PEY_MODE: 'live',
       PEY_API_KEY: 'sk_live_prueba',

@@ -15,10 +15,12 @@ activada y pantalla del cliente en vivo. Guía de usuario: `README.md`. Arquitec
 
 ## Comandos (desde la raíz)
 
-- `pnpm dev` (puerto 7250) · `pnpm demo` (recorrido con el simulador) · `pnpm check` (tipos, lint, prettier y pruebas).
+- `pnpm dev` (API, puerto 7250) · `pnpm --filter @arranca/web dev` (web, 7251) · `pnpm demo` · `pnpm check` · `pnpm e2e` (Playwright en 7259, levanta su propio servidor).
+- Despliegue: `deploy/deploy.sh [--sync-env]` → nitro-lab (`docs/DESPLIEGUE.md`). No lo ejecutes sin que el usuario lo pida.
 - `pnpm --filter @arranca/api test:coverage`.
 
 ## Contexto
 
 - Docs de Pey: https://docs.pey.mx (OpenAPI en /openapi.json). Webhooks: Standard Webhooks, encabezados `webhook-id`, `webhook-timestamp` y `webhook-signature`.
+- Web (`apps/web`): accesibilidad verificada por axe en E2E. No metas animaciones de opacidad sobre texto ni regiones aria-live por componente (hay un anunciador único en `lib/announcer.ts`).
 - better-sqlite3 está fijado en 12.4.1: la 13.x truena (SIGSEGV) con Node 22.12 en macOS.

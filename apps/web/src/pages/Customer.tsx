@@ -1,0 +1,288 @@
+import { type SubmitEvent, useEffect, useRef, useState } from 'react';
+import { api, type PaymentRequestView, type QuoteView, type ServerInfo } from '../api';
+import { Layout } from '../components/Layout';
+import { Qr } from '../components/Qr';
+import { Timeline } from '../components/Timeline';
+import { announce } from '../lib/announcer';
+import { formatMoney, formText, statusSentence } from '../lib/format';
+import { canSpeak, speak } from '../lib/speech';
+import { useEventSource } from '../lib/use-event-source';
+
+/** Lo que el cliente abre desde WhatsApp. Cambia sola cuando el banco confirma el pago. */
+export function Customer({ id, info }: { id: string; info: ServerInfo | null }) {
+  const [quote, setQuote] = useState<QuoteView | null>(null);
+  const [notFound, setNotFound] = useState(false);
+  const [live, setLive] = useState(false);
+  const previous = useRef<QuoteView | null>(null);
+
+  useEffect(() => {
+    api
+      .quote(id)
+      .then(setQuote)
+      .catch(() => {
+        setNotFound(true);
+      });
+  }, [id]);
+
+  useEventSource(
+    notFound ? null : api.quoteStreamUrl(id),
+    {
+      quote: (data) => {
+        setQuote(data as QuoteView);
+      },
+    },
+    setLive,
+  );
+
+  // Anuncia los cambios que llegan en vivo (una sola región «polite» para toda la página).
+  useEffect(() => {
+    const before = previous.current;
+    previous.current = quote;
+    if (!before || !quote) return;
+    if (before.status === 'AWAITING_DEPOSIT' && quote.status !== 'AWAITING_DEPOSIT') {
+      announce(`Pago recibido. Tu trabajo arrancó. ${statusSentence(quote)}`);
+    } else if (before.status !== 'PAID_IN_FULL' && quote.status === 'PAID_IN_FULL') {
+      announce('Pago recibido. Todo pagado, gracias.');
+    } else if (quote.paid > before.paid) {
+      announce(`Recibimos ${formatMoney(quote.paid - before.paid)}. ${statusSentence(quote)}`);
+    }
+  }, [quote]);
+
+  if (notFound) {
+    return (
+      <Layout title="Cotización no encontrada" nav={false}>
+        <section className="card narrow">
+          <h1 tabIndex={-1}>No encontramos esta cotización</h1>
+          <p>Revisa que el enlace esté completo o pídele uno nuevo al negocio.</p>
+        </section>
+      </Layout>
+    );
+  }
+  if (!quote) {
+    return (
+      <Layout title="Cargando cotización" nav={false}>
+        <section className="card narrow" aria-busy="true">
+          <h1 tabIndex={-1}>Cargando tu cotización…</h1>
+        </section>
+      </Layout>
+    );
+  }
+
+  const started = quote.status !== 'AWAITING_DEPOSIT';
+  return (
+    <Layout title={`${quote.title} · ${info?.businessName ?? 'Cotización'}`} nav={false}>
+      <section className={`card status ${quote.status.toLowerCase()}`} aria-labelledby="quote-title">
+        <p className="eyebrow">
+          {info?.businessName ?? 'Tu proveedor'} · Cotización #{quote.numRef}
+        </p>
+        <h1 id="quote-title" tabIndex={-1}>
+          {started
+            ? quote.status === 'PAID_IN_FULL'
+              ? '¡Todo pagado!'
+              : '¡Tu trabajo arrancó!'
+            : quote.title}
+        </h1>
+        <p className="lead" data-testid="status-sentence">
+          {statusSentence(quote)}
+        </p>
+        <div className="row">
+          {canSpeak() && (
+            <button
+              type="button"
+              onClick={() => {
+                speak(
+                  `${quote.customerName}. ${started ? (quote.status === 'PAID_IN_FULL' ? 'Todo pagado.' : 'Tu trabajo arrancó.') : ''} ${statusSentence(quote)}`,
+                );
+              }}
+            >
+              🔊 Escuchar
+            </button>
+          )}
+          <span className={`live-pill ${live ? 'on' : ''}`}>{live ? 'En vivo' : 'Reconectando…'}</span>
+        </div>
+      </section>
+
+      {/* key: cuando entra un pago, la sección se reinicia (el cobro anterior ya no está activo). */}
+      {quote.status !== 'PAID_IN_FULL' && (
+        <PaySection key={quote.paid} quote={quote} simulator={info?.mode === 'simulator'} />
+      )}
+
+      <section className="card" aria-labelledby="progress-title">
+        <h2 id="progress-title">Avance</h2>
+        <Timeline quote={quote} />
+      </section>
+
+      <section className="card" aria-labelledby="detail-title">
+        <h2 id="detail-title">Detalle</h2>
+        <table className="items">
+          <caption className="visually-hidden">Conceptos de la cotización</caption>
+          <thead>
+            <tr>
+              <th scope="col">Concepto</th>
+              <th scope="col">Cant.</th>
+              <th scope="col">Importe</th>
+            </tr>
+          </thead>
+          <tbody>
+            {quote.items.map((i) => (
+              <tr key={i.description}>
+                <th scope="row">{i.description}</th>
+                <td>{i.quantity}</td>
+                <td>{formatMoney(i.subtotal)}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr>
+              <th scope="row" colSpan={2}>
+                Total
+              </th>
+              <td>{formatMoney(quote.total)}</td>
+            </tr>
+            <tr>
+              <th scope="row" colSpan={2}>
+                Pagado
+              </th>
+              <td>{formatMoney(quote.paid)}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </section>
+    </Layout>
+  );
+}
+
+function PaySection({ quote, simulator }: { quote: QuoteView; simulator: boolean }) {
+  const [request, setRequest] = useState<PaymentRequestView | null>(quote.activeRequest);
+  const [mode, setMode] = useState<'qr' | 'push' | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const label = quote.due.purpose === 'DEPOSIT' ? 'anticipo' : 'saldo';
+
+  const charge = async (channel: 'qr' | 'push', phone?: string) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await api.requestPayment(quote.id, channel, phone);
+      setRequest(r);
+      announce(
+        channel === 'qr'
+          ? `Código QR CoDi listo por ${formatMoney(r.amount)}. Escanéalo desde tu app del banco.`
+          : `Enviamos la solicitud de pago a ${r.phoneMasked ?? 'tu celular'}. Ábrela en tu app del banco.`,
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo generar el cobro');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onPush = (e: SubmitEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const phone = formText(new FormData(e.currentTarget), 'phone');
+    void charge('push', phone);
+  };
+
+  return (
+    <section className="card pay" aria-labelledby="pay-title">
+      <h2 id="pay-title">
+        Pagar {label}: <span className="amount">{formatMoney(quote.due.amount)}</span>
+      </h2>
+      <p className="muted">
+        Con CoDi el dinero llega al momento, sin comisiones para ti y desde tu app del banco.
+      </p>
+
+      {request ? (
+        <div className="request" data-testid="active-request">
+          {request.channel === 'CODI_QR' && request.qrString ? (
+            <>
+              <Qr
+                value={request.qrString}
+                label={`Código QR CoDi para pagar ${formatMoney(request.amount)}`}
+              />
+              <p>Abre tu app del banco → CoDi → Escanear y paga {formatMoney(request.amount)}.</p>
+            </>
+          ) : (
+            <p className="big">
+              📲 Te llegó una solicitud por <strong>{formatMoney(request.amount)}</strong> a{' '}
+              {request.phoneMasked}. Ábrela en tu app del banco y acepta.
+            </p>
+          )}
+          <p className="muted">Esta pantalla se actualiza sola en cuanto el banco confirme.</p>
+          {simulator && (
+            <button
+              type="button"
+              className="simulate"
+              onClick={() => {
+                void api.simulatePayment(request.id);
+              }}
+            >
+              Simular pago del banco (demo)
+            </button>
+          )}
+          <button
+            type="button"
+            className="link"
+            onClick={() => {
+              setRequest(null);
+              setMode(null);
+            }}
+          >
+            Usar otro método
+          </button>
+        </div>
+      ) : (
+        <>
+          <div className="choices">
+            <button type="button" className="primary" disabled={busy} onClick={() => void charge('qr')}>
+              Pagar con QR CoDi
+            </button>
+            <button
+              type="button"
+              aria-expanded={mode === 'push'}
+              aria-controls="push-form"
+              onClick={() => {
+                setMode(mode === 'push' ? null : 'push');
+              }}
+            >
+              Cóbrame en mi celular
+            </button>
+          </div>
+          {mode === 'push' && (
+            <form id="push-form" onSubmit={onPush}>
+              <div className="field">
+                <label htmlFor="phone">Tu celular</label>
+                <span id="pay-phone-hint" className="hint">
+                  10 dígitos, el mismo de tu app del banco.
+                </span>
+                <input
+                  id="phone"
+                  name="phone"
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel-national"
+                  enterKeyHint="send"
+                  required
+                  pattern="(\D*\d){10}\D*|\D*52(\D*\d){10}\D*"
+                  aria-describedby="pay-phone-hint"
+                  data-error="pay-phone-error"
+                />
+                <span id="pay-phone-error" className="error-msg">
+                  El celular debe tener 10 dígitos.
+                </span>
+              </div>
+              <button className="primary" type="submit" disabled={busy}>
+                Enviar solicitud de {formatMoney(quote.due.amount)}
+              </button>
+            </form>
+          )}
+        </>
+      )}
+      {error && (
+        <p className="error-banner" role="alert">
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}

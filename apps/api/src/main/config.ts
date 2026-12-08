@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { resolve } from 'node:path';
 import { z } from 'zod';
 
 const boolish = z.enum(['true', 'false', '1', '0']).transform((v) => v === 'true' || v === '1');
@@ -82,6 +83,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     maxRequestsPerQuote: e.MAX_REQUESTS_PER_QUOTE,
     logLevel: e.LOG_LEVEL,
     logPretty: e.LOG_PRETTY,
-    ...(e.WEB_DIST ? { webDist: e.WEB_DIST } : {}),
+    ...(e.WEB_DIST ? { webDist: resolve(e.WEB_DIST) } : {}),
   };
 }

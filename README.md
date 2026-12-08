@@ -38,9 +38,16 @@ Negocio ──cotiza──▶ Enlace del cliente ──QR / notificación CoDi�
 ```bash
 pnpm install
 cp .env.example .env        # PEY_MODE=simulator por defecto
-pnpm dev                    # http://localhost:7250
-pnpm demo                   # en otra terminal: recorrido completo con eventos en vivo
+pnpm dev                    # API en http://localhost:7250
+pnpm --filter @arranca/web dev   # web con recarga en http://localhost:7251
+pnpm demo                   # recorrido completo por consola con eventos en vivo
 ```
+
+Pantallas (token del negocio de desarrollo: `dev-admin-token-arranca`):
+
+- **`/`**: el negocio cotiza (conceptos, anticipo 30/50/100 %) y comparte el enlace por WhatsApp o con un QR.
+- **`/c/:id`**: el cliente paga con **QR CoDi** o **«Cóbrame en mi celular»**, y la pantalla cambia sola al confirmarse. Botón 🔊 para escuchar el estado.
+- **`/tablero`**: el equipo ve los trabajos arrancar en vivo y la actividad del banco.
 
 ## Dónde van tus credenciales de Pey
 
@@ -53,8 +60,9 @@ En **`.env` en la raíz del repo**. Está en `.gitignore`, así que nunca entra 
 | `ADMIN_TOKEN`        | Lo generas tú: `openssl rand -base64 24`.                                                                                                  |
 | `PEY_MODE`           | `simulator` (desarrollo) o `live` (cobros reales).                                                                                         |
 
-**URL del webhook en el portal:** `https://arranca.franciscodlx.dev/webhooks/pey` (el túnel del
-homelab; ver Roadmap, iteración 3). Pey permite un webhook por API key.
+**URL del webhook en el portal:** `https://arranca.franciscodlx.dev/webhooks/pey` (túnel del
+homelab nitro-lab). Pey permite un webhook por API key. Pasos completos en
+[docs/DESPLIEGUE.md](docs/DESPLIEGUE.md).
 
 En `live`, la app no arranca si falta `PEY_API_KEY`, si `PEY_WEBHOOK_SECRET` no empieza con
 `whsec_` o si `ADMIN_TOKEN` tiene menos de 16 caracteres. Pey **no tiene sandbox**: prueba en
@@ -77,7 +85,8 @@ producción con montos de $1.
 ## Calidad
 
 ```bash
-pnpm check            # tipos + lint (fronteras de capas) + prettier + pruebas
+pnpm check            # tipos + lint (fronteras de capas) + prettier + pruebas unitarias/integración
+pnpm e2e              # Playwright: recorrido real, validación y axe WCAG 2.2 AA (escritorio y celular, claro y oscuro)
 pnpm --filter @arranca/api test:coverage
 ```
 
@@ -89,10 +98,10 @@ pnpm --filter @arranca/api test:coverage
 
 ## Roadmap por iteraciones
 
-| #   | Iteración                  | Contenido                                                                                                                                                                                | Estado    |
-| --- | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
-| 1   | Núcleo y cobro verificable | Dominio (dinero en centavos, máquina de estados), casos de uso, adaptador de Pey (QR, notificación, confirmación), Standard Webhooks, simulador, SQLite, SSE, 59 pruebas. ADR 0001–0005. | ✅ hecha  |
-| 2   | Experiencia accesible      | Web (React + Vite): app del negocio, enlace del cliente (QR + «cóbrame en mi celular») y tablero en vivo. WCAG AA, lectura en voz alta, alto contraste. Playwright E2E.                  | siguiente |
-| 3   | Homelab y dinero real      | Docker + Cloudflare Tunnel (`arranca.franciscodlx.dev`), webhook registrado en Pey, prueba con un cargo real de $1, stub de CI en el hub `ci/`.                                          | pendiente |
-| 4   | IA: cotizar hablando       | Dictas «cambiar calentador de 6 litros, 3200 más 800 de instalación» y Claude arma los conceptos (salida estructurada). Lealtad: sellos por trabajo pagado.                              | pendiente |
-| 5   | Pulido de demo             | Guion de 3 minutos, métricas (tiempo de pago a arranque), modo presentador.                                                                                                              | pendiente |
+| #   | Iteración                       | Contenido                                                                                                                                                                                                   | Estado    |
+| --- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| 1   | Núcleo y cobro verificable      | Dominio (dinero en centavos, máquina de estados), casos de uso, adaptador de Pey (QR, notificación, confirmación), Standard Webhooks, simulador, SQLite, SSE, 59 pruebas. ADR 0001–0005.                    | ✅ hecha  |
+| 2   | Experiencia accesible y homelab | Web React (negocio, cliente con QR y «cóbrame en mi celular», tablero en vivo), lectura en voz alta, WhatsApp, Playwright + axe (22 E2E), imagen Docker y `deploy/deploy.sh` para nitro-lab. ADR 0006–0007. | ✅ hecha  |
+| 3   | Dinero real y CI                | Webhook registrado en Pey, cargo real de $1, ajustes por lo que muestren los Webhook Logs, stub de CI en el hub `ci/` (check + e2e).                                                                        | siguiente |
+| 4   | IA: cotizar hablando            | Dictas «cambiar calentador de 6 litros, 3200 más 800 de instalación» y Claude arma los conceptos (salida estructurada). Lealtad: sellos por trabajo pagado.                                                 | pendiente |
+| 5   | Pulido de demo                  | Guion de 3 minutos, métricas (tiempo de pago a arranque), modo presentador.                                                                                                                                 | pendiente |

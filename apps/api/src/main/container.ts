@@ -108,6 +108,7 @@ export function buildContainer(config: AppConfig, logger: Logger, overrides: Con
     events: bus,
     adminToken: config.adminToken,
     publicBaseUrl: config.publicBaseUrl,
+    businessName: config.businessName,
     logger,
     ...(simulate ? { simulate } : {}),
     ...(config.webDist ? { staticDir: config.webDist } : {}),

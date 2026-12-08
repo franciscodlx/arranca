@@ -1,0 +1,28 @@
+# Producción en el homelab (nitro-lab). Lo levanta deploy/deploy.sh.
+# Secretos en ~/arranca/.env del servidor (PEY_API_KEY, PEY_WEBHOOK_SECRET, ADMIN_TOKEN): nunca en git.
+#
+# Acceso público: el Cloudflare Tunnel del homelab (cloudflared con network_mode host)
+# publica arranca.franciscodlx.dev → http://localhost:7250. Nada escucha hacia la red de la casa.
+name: arranca
+
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: arranca:latest
+    restart: unless-stopped
+    env_file: ../../.env
+    environment:
+      # Fijos de este despliegue: ganan sobre lo que diga el .env.
+      PORT: '7250'
+      DATABASE_PATH: /data/arranca.db
+      WEB_DIST: /app/apps/web/dist
+      PUBLIC_BASE_URL: https://arranca.franciscodlx.dev
+    ports:
+      - '127.0.0.1:7250:7250'
+    volumes:
+      - data:/data
+
+volumes:
+  data:

@@ -1,0 +1,105 @@
+# Despliegue en el homelab (nitro-lab)
+
+```
+Cliente / Pey ──https──▶ Cloudflare (TLS, DNS) ──túnel nitro-lab──▶ cloudflared (host)
+                                                        └──▶ 127.0.0.1:7250 → contenedor arranca → /data/arranca.db
+```
+
+Es el mismo patrón que match3: compose propio en `~/arranca` del servidor, que solo escucha en
+`127.0.0.1:7250`. El túnel `nitro-lab` se administra en el **panel de Cloudflare**, no en
+`infra/franciscodlx`.
+
+## 1. Publicar la ruta en el túnel (una vez, en el panel)
+
+Cloudflare → **Networks → Tunnels → nitro-lab → Routes → Add route → Published application**:
+
+| Campo     | Valor                     |
+| --------- | ------------------------- |
+| Subdomain | `arranca`                 |
+| Domain    | `franciscodlx.dev`        |
+| Service   | `HTTP` · `localhost:7250` |
+
+Debe quedar junto a `match3.franciscodlx.dev → http://localhost:8790`. Cloudflare crea solo el
+CNAME y el certificado.
+
+## 2. Desplegar en modo simulador (sin dinero real)
+
+Desde tu Mac, conectado a la red donde se resuelve `nitro-lab`:
+
+```bash
+cd ~/Dev/hackathon/arranca
+deploy/deploy.sh                 # o deploy/deploy.sh franciscodlx@<ip-de-nitro-lab>
+```
+
+El script hace esto:
+
+1. Copia las fuentes a `~/arranca/src`.
+2. La primera vez crea `~/arranca/.env` en modo simulador, con un `ADMIN_TOKEN` aleatorio.
+3. Construye la imagen allá, levanta el contenedor y espera `/healthz`.
+
+Para verlo: abre `https://arranca.franciscodlx.dev`. El token del negocio está en el servidor
+(`grep ADMIN_TOKEN ~/arranca/.env`).
+
+## 3. Registrar el webhook en Pey
+
+portal.pey.mx → **Desarrollador** → engrane de la API key → **URL del Webhook**:
+
+```
+https://arranca.franciscodlx.dev/webhooks/pey
+```
+
+**Crear Secreto de Webhook** → copia el `whsec_…` en ese momento (Pey lo muestra una sola vez)
+y pégalo en tu `.env` local como `PEY_WEBHOOK_SECRET`.
+
+## 4. Pasar a dinero real
+
+En tu `.env` local:
+
+```dotenv
+PEY_MODE=live
+PEY_API_KEY=...                  # la que ya tienes
+PEY_WEBHOOK_SECRET=whsec_...     # la del paso 3
+ADMIN_TOKEN=...                  # openssl rand -base64 24
+BUSINESS_NAME=Tu negocio
+PEY_CONFIRM_TRANSACTIONS=true
+```
+
+```bash
+deploy/deploy.sh --sync-env      # copia tu .env al servidor (permisos 600) y redepliega
+```
+
+En `live`, la app **no arranca** si falta la API key, si el secreto no empieza con `whsec_` o si
+el token tiene menos de 16 caracteres. Revisa con
+`ssh franciscodlx@nitro-lab 'cd ~/arranca && docker compose -f src/deploy/compose.yaml logs --tail 30 app'`.
+
+## 5. Probar las notificaciones del banco antes de la demo
+
+1. Crea una cotización de **$2** con anticipo del 50 % y paga **$1** con el QR desde tu app bancaria.
+2. Espera a que en el cliente aparezca «¡Tu trabajo arrancó!» y en el tablero la cuadrilla.
+3. En portal.pey.mx → engrane → **Webhook Logs** debe verse la entrega con respuesta `200 {"outcome":"applied"}`.
+4. Si Pey reintenta, las entregas siguientes deben responder `duplicate`.
+
+Diagnóstico rápido:
+
+| Síntoma en Webhook Logs      | Causa probable                                                                                        |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `401 INVALID_SIGNATURE`      | `PEY_WEBHOOK_SECRET` no corresponde al webhook actual (se rotó o se copió mal).                       |
+| `503 unconfirmed`            | `GET /transaction/{id}` aún no da `PAID`. Pey reintenta y debería aplicarse.                          |
+| `403` / página de Cloudflare | Bot Fight Mode o el WAF bloquea el POST de Pey. Agrega una regla _Skip_ para la ruta `/webhooks/pey`. |
+| `200 unmatched`              | El pago no corresponde a ningún cobro de Arranca (por ejemplo, un QR creado en otro sistema).         |
+
+## Operación
+
+```bash
+ssh franciscodlx@nitro-lab
+cd ~/arranca
+docker compose -f src/deploy/compose.yaml ps
+docker compose -f src/deploy/compose.yaml logs -f app
+docker compose -f src/deploy/compose.yaml down       # apagar (los datos quedan en el volumen arranca_data)
+```
+
+Respaldo de la base:
+
+```bash
+docker run --rm -v arranca_data:/data -v "$PWD":/out alpine cp /data/arranca.db /out/
+```

@@ -1,0 +1,118 @@
+/** Cliente HTTP de la API de Arranca. Las páginas solo hablan con el servidor a través de aquí. */
+
+export type QuoteStatus = 'AWAITING_DEPOSIT' | 'IN_PROGRESS' | 'PAID_IN_FULL';
+export type Channel = 'CODI_QR' | 'CODI_PUSH';
+
+export interface PaymentRequestView {
+  id: string;
+  channel: Channel;
+  purpose: 'DEPOSIT' | 'BALANCE';
+  amount: number;
+  status: 'PENDING' | 'PAID';
+  qrString: string | null;
+  phoneMasked: string | null;
+  expiresAt: string;
+}
+
+export interface QuoteView {
+  id: string;
+  numRef: string;
+  title: string;
+  customerName: string;
+  status: QuoteStatus;
+  items: { description: string; quantity: number; unitPrice: number; subtotal: number }[];
+  total: number;
+  depositPercent: number;
+  deposit: number;
+  paid: number;
+  balance: number;
+  due: { amount: number; purpose: 'DEPOSIT' | 'BALANCE' };
+  payments: { amount: number; channel: Channel; paidAt: string }[];
+  job: { crew: string; dispatchedAt: string } | null;
+  activeRequest: PaymentRequestView | null;
+  startedAt: string | null;
+}
+
+export interface JobView {
+  id: string;
+  quoteId: string;
+  crew: string;
+  title: string;
+  customerName: string;
+  dispatchedAt: string;
+}
+
+export interface NewQuoteInput {
+  title: string;
+  customerName: string;
+  customerPhone?: string;
+  items: { description: string; quantity: number; unitPrice: number }[];
+  depositPercent: number;
+}
+
+export interface ServerInfo {
+  ok: boolean;
+  mode: 'simulator' | 'live';
+  businessName: string;
+}
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+const TOKEN_KEY = 'arranca.adminToken';
+
+export const session = {
+  token: (): string | null => sessionStorage.getItem(TOKEN_KEY),
+  save: (token: string) => {
+    sessionStorage.setItem(TOKEN_KEY, token);
+  },
+  clear: () => {
+    sessionStorage.removeItem(TOKEN_KEY);
+  },
+};
+
+async function request<T>(
+  path: string,
+  init: { method?: string; body?: unknown; admin?: boolean } = {},
+): Promise<T> {
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (init.body !== undefined) headers['Content-Type'] = 'application/json';
+  const token = session.token();
+  if (init.admin && token) headers['Authorization'] = `Bearer ${token}`;
+  const res = await fetch(path, {
+    method: init.method ?? 'GET',
+    headers,
+    ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
+  });
+  const json = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+  if (!res.ok) throw new ApiError(res.status, json?.error?.message ?? 'No pudimos completar la operación');
+  return json as T;
+}
+
+export const api = {
+  info: () => request<ServerInfo>('/healthz'),
+  createQuote: (input: NewQuoteInput) =>
+    request<{ quote: QuoteView; customerUrl: string }>('/api/quotes', {
+      method: 'POST',
+      body: input,
+      admin: true,
+    }),
+  jobs: () => request<{ jobs: JobView[] }>('/api/jobs', { admin: true }),
+  quote: (id: string) => request<QuoteView>(`/api/quotes/${encodeURIComponent(id)}`),
+  requestPayment: (id: string, channel: 'qr' | 'push', phone?: string) =>
+    request<PaymentRequestView>(`/api/quotes/${encodeURIComponent(id)}/payment-requests`, {
+      method: 'POST',
+      body: phone ? { channel, phone } : { channel },
+    }),
+  simulatePayment: (paymentRequestId: string) =>
+    request<{ statuses: number[] }>('/dev/pey/simulate', { method: 'POST', body: { paymentRequestId } }),
+  quoteStreamUrl: (id: string) => `/api/quotes/${encodeURIComponent(id)}/stream`,
+  boardStreamUrl: () => `/api/board/stream?token=${encodeURIComponent(session.token() ?? '')}`,
+};

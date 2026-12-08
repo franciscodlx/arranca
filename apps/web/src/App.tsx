@@ -1,0 +1,42 @@
+import { useEffect, useState } from 'react';
+import { api, type ServerInfo } from './api';
+import { Layout } from './components/Layout';
+import { matchRoute, usePath } from './lib/router';
+import { ServerInfoContext } from './lib/server-info';
+import { Board } from './pages/Board';
+import { Business } from './pages/Business';
+import { Customer } from './pages/Customer';
+
+export function App() {
+  const route = matchRoute(usePath());
+  const [info, setInfo] = useState<ServerInfo | null>(null);
+  useEffect(() => {
+    api
+      .info()
+      .then(setInfo)
+      .catch(() => {
+        setInfo(null);
+      });
+  }, []);
+
+  return <ServerInfoContext value={info}>{screen(route, info)}</ServerInfoContext>;
+}
+
+function screen(route: ReturnType<typeof matchRoute>, info: ServerInfo | null) {
+  switch (route.name) {
+    case 'business':
+      return <Business />;
+    case 'board':
+      return <Board />;
+    case 'customer':
+      return <Customer id={route.id} info={info} />;
+    case 'notFound':
+      return (
+        <Layout title="Página no encontrada">
+          <section className="card narrow">
+            <h1 tabIndex={-1}>Página no encontrada</h1>
+          </section>
+        </Layout>
+      );
+  }
+}
