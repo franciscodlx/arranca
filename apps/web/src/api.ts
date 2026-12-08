@@ -11,6 +11,7 @@ export interface PaymentRequestView {
   status: 'PENDING' | 'PAID';
   qrString: string | null;
   phoneMasked: string | null;
+  createdAt: string;
   expiresAt: string;
 }
 
@@ -34,6 +35,7 @@ export interface QuoteView {
   job: { crew: string; dispatchedAt: string } | null;
   activeRequest: PaymentRequestView | null;
   startedAt: string | null;
+  createdAt: string;
   loyalty: LoyaltyView | null;
 }
 
@@ -61,6 +63,28 @@ export interface JobView {
   title: string;
   customerName: string;
   dispatchedAt: string;
+  /** Del cobro en el banco al arranque; null en trabajos viejos. */
+  paymentToStartMs: number | null;
+  via: 'webhook' | 'conciliacion' | null;
+}
+
+export interface LatencyStats {
+  samples: number;
+  p50Ms: number | null;
+  p95Ms: number | null;
+  lastMs: number | null;
+}
+
+export interface DemoMetrics {
+  jobsStarted: number;
+  paymentToStart: LatencyStats;
+  quoteToStart: LatencyStats;
+  viaWebhook: number;
+  viaReconcile: number;
+  payments: number;
+  collectedCents: number;
+  duplicatesBlocked: number;
+  generatedAt: string;
 }
 
 export interface NewQuoteInput {
@@ -141,6 +165,7 @@ export const api = {
   loyalty: (phone: string) =>
     request<LoyaltyView>(`/api/loyalty?phone=${encodeURIComponent(phone)}`, { admin: true }),
   jobs: () => request<{ jobs: JobView[] }>('/api/jobs', { admin: true }),
+  metrics: () => request<DemoMetrics>('/api/metrics', { admin: true }),
   paymentDiagnostics: () => request<PaymentDiagnostics>('/api/ops/payments', { admin: true }),
   reconcile: () =>
     request<{ checked: number; applied: number; failed: number }>('/api/ops/reconcile', {

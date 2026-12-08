@@ -3,7 +3,14 @@ import { DomainError } from '../../domain/errors.js';
 import { Money } from '../../domain/money.js';
 import { MxPhone } from '../../domain/phone.js';
 import { Quote } from '../../domain/quote.js';
-import type { Clock, IdGenerator, LoyaltyRepository, QuoteRepository, UnitOfWork } from '../ports.js';
+import type {
+  EventPublisher,
+  Clock,
+  IdGenerator,
+  LoyaltyRepository,
+  QuoteRepository,
+  UnitOfWork,
+} from '../ports.js';
 
 export interface CreateQuoteInput {
   title: string;
@@ -23,6 +30,8 @@ export interface CreateQuoteDeps {
   uow: UnitOfWork;
   ids: IdGenerator;
   clock: Clock;
+  /** Opcional: el modo presentador sigue el recorrido con este evento. */
+  publisher?: EventPublisher;
 }
 
 export class CreateQuote {
@@ -33,7 +42,7 @@ export class CreateQuote {
     const phone = input.customerPhone ? MxPhone.parse(input.customerPhone) : undefined;
     const id = ids.newId();
 
-    return uow.run(() => {
+    const created = uow.run(() => {
       let discountPercent = 0;
       if (input.redeemReward) {
         if (!phone) {
@@ -64,5 +73,9 @@ export class CreateQuote {
       quotes.save(quote);
       return quote;
     });
+    this.deps.publisher?.publish([
+      { type: 'QuoteCreated', quoteId: created.id, title: created.title, occurredAt: created.createdAt },
+    ]);
+    return created;
   }
 }

@@ -26,6 +26,7 @@ export interface QuoteView {
   job: { crew: string; dispatchedAt: string } | null;
   activeRequest: PaymentRequestView | null;
   startedAt: string | null;
+  createdAt: string;
   /** Tarjeta de sellos del cliente (solo si la cotización tiene celular). */
   loyalty: LoyaltyView | null;
 }
@@ -38,6 +39,7 @@ export interface PaymentRequestView {
   status: PaymentRequest['status'];
   qrString: string | null;
   phoneMasked: string | null;
+  createdAt: string;
   expiresAt: string;
 }
 
@@ -50,6 +52,7 @@ export function toPaymentRequestView(r: PaymentRequest): PaymentRequestView {
     status: r.status,
     qrString: r.qrString ?? null,
     phoneMasked: r.phoneMasked ?? null,
+    createdAt: r.createdAt.toISOString(),
     expiresAt: r.expiresAt.toISOString(),
   };
 }
@@ -90,6 +93,7 @@ export function toQuoteView(
     job: job ? { crew: job.crew, dispatchedAt: job.dispatchedAt.toISOString() } : null,
     activeRequest: active ? toPaymentRequestView(active) : null,
     startedAt: quote.startedAt?.toISOString() ?? null,
+    createdAt: quote.createdAt.toISOString(),
     loyalty,
   };
 }

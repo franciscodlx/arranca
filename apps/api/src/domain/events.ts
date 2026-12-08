@@ -1,4 +1,5 @@
-import type { PaymentChannel } from './payment-request.js';
+import type { PaymentVia } from './job.js';
+import type { PaymentChannel, PaymentPurpose } from './payment-request.js';
 
 /** Hechos del dominio. Se publican solo después de confirmar la transacción de base de datos. */
 export type DomainEvent =
@@ -12,7 +13,25 @@ export type DomainEvent =
     }
   | { type: 'WorkStarted'; quoteId: string; occurredAt: Date }
   | { type: 'QuoteFullyPaid'; quoteId: string; occurredAt: Date }
-  | { type: 'JobDispatched'; quoteId: string; jobId: string; crew: string; occurredAt: Date }
+  | {
+      type: 'JobDispatched';
+      quoteId: string;
+      jobId: string;
+      crew: string;
+      /** Del cobro en el banco a este arranque; null si no se conoce la hora del banco. */
+      paymentToStartMs: number | null;
+      via: PaymentVia;
+      occurredAt: Date;
+    }
+  | { type: 'QuoteCreated'; quoteId: string; title: string; occurredAt: Date }
+  | {
+      type: 'PaymentRequested';
+      quoteId: string;
+      channel: PaymentChannel;
+      purpose: PaymentPurpose;
+      amountCents: number;
+      occurredAt: Date;
+    }
   | {
       type: 'LoyaltyStampEarned';
       quoteId: string;

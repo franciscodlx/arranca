@@ -8,13 +8,13 @@ main ──▶ presentation ──▶ application ──▶ domain
   └────▶ infrastructure ──┘
 ```
 
-| Capa             | Carpeta                 | Contenido                                                                                                                                                                                                                                                                  |
-| ---------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `domain`         | `src/domain`            | `Money` (centavos enteros), `MxPhone`, agregado `Quote` (máquina de estados, idempotencia por `transactionId` y descuento), `LoyaltyCard` (sellos idempotentes por cotización), `PaymentRequest`, `Job`, eventos.                                                          |
-| `application`    | `src/application`       | Puertos (`ports.ts`) y casos de uso: `CreateQuote` (con canje de recompensa), `RequestPayment`, `HandlePaymentNotification`, `PaymentApplier`, `ReconcilePayments`, `DraftQuote` (IA con respaldo), `GetLoyaltySummary`, `GetQuoteView`, `ListJobs`.                       |
-| `infrastructure` | `src/infrastructure`    | `PeyHttpGateway` (API real), `PeySimulator`, `MuseQuoteDrafter` (Meta Model API por `fetch`, `response_format` json_schema + Zod), `RuleQuoteDrafter` (sin red), `StandardWebhooks`, `PeyNotificationReader`, repositorios SQLite, bus de eventos en memoria, reloj e ids. |
-| `presentation`   | `src/presentation/http` | Express 5: rutas, validación con zod, SSE, autenticación del negocio y mapeo de errores a HTTP.                                                                                                                                                                            |
-| `main`           | `src/main`              | Configuración validada y raíz de composición (`container.ts`): el único lugar que conoce todas las piezas concretas.                                                                                                                                                       |
+| Capa             | Carpeta                 | Contenido                                                                                                                                                                                                                                                                                                 |
+| ---------------- | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `domain`         | `src/domain`            | `Money` (centavos enteros), `MxPhone`, agregado `Quote` (máquina de estados, idempotencia por `transactionId` y descuento), `LoyaltyCard` (sellos idempotentes por cotización), `PaymentRequest`, `Job` (con hora del banco y vía del pago), `summarizeJobs` (métricas puras), eventos.                   |
+| `application`    | `src/application`       | Puertos (`ports.ts`) y casos de uso: `CreateQuote` (con canje de recompensa), `RequestPayment`, `HandlePaymentNotification`, `PaymentApplier`, `ReconcilePayments`, `DraftQuote` (IA con respaldo), `GetLoyaltySummary`, `GetQuoteView`, `ListJobs`, `GetDemoMetrics` (métricas del recorrido, ADR 0011). |
+| `infrastructure` | `src/infrastructure`    | `PeyHttpGateway` (API real), `PeySimulator`, `MuseQuoteDrafter` (Meta Model API por `fetch`, `response_format` json_schema + Zod), `RuleQuoteDrafter` (sin red), `StandardWebhooks`, `PeyNotificationReader`, repositorios SQLite, bus de eventos en memoria, reloj e ids.                                |
+| `presentation`   | `src/presentation/http` | Express 5: rutas, validación con zod, SSE, autenticación del negocio y mapeo de errores a HTTP.                                                                                                                                                                                                           |
+| `main`           | `src/main`              | Configuración validada y raíz de composición (`container.ts`): el único lugar que conoce todas las piezas concretas.                                                                                                                                                                                      |
 
 ## Máquina de estados de la cotización
 
@@ -70,8 +70,10 @@ Ver [ADR 0009](adr/0009-cotizar-hablando-con-muse.md) y [ADR 0010](adr/0010-leal
 
 SQLite (better-sqlite3), con migraciones versionadas por `PRAGMA user_version`. Tablas: `quotes`
 (snapshot JSON), `payment_requests` (índices únicos por `codi_qr_id` y `provider_tx_id`),
-`payment_ledger` (PK `transaction_id`), `jobs` (UNIQUE `quote_id`) `webhook_inbox`
-(PK `delivery_id`) y `loyalty_cards` (PK el celular del cliente). Ver [ADR 0003](adr/0003-sqlite-embebido.md).
+`payment_ledger` (PK `transaction_id`), `jobs` (UNIQUE `quote_id`; desde la migración 3 también
+`paid_at`, `quoted_at` y `via` para las métricas), `webhook_inbox` (PK `delivery_id`, con el conteo
+de `redeliveries`) y `loyalty_cards` (PK el celular del cliente). Ver [ADR 0003](adr/0003-sqlite-embebido.md)
+y [ADR 0011](adr/0011-metricas-y-modo-presentador.md).
 
 ## Seguridad
 

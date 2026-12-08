@@ -5,7 +5,8 @@ import { Layout } from '../components/Layout';
 import { PaymentHealth } from '../components/PaymentHealth';
 import { useAdminSession } from '../lib/admin-session';
 import { announce } from '../lib/announcer';
-import { formatMoney, formatTime } from '../lib/format';
+import { formatBankLatency, formatMoney, formatTime } from '../lib/format';
+import type { BoardEvent } from '../lib/journey';
 import { useEventSource } from '../lib/use-event-source';
 
 interface ActivityItem {
@@ -13,19 +14,6 @@ interface ActivityItem {
   text: string;
   at: string;
 }
-
-type DomainEvent =
-  | { type: 'PaymentReceived'; quoteId: string; amountCents: number; channel: string; occurredAt: string }
-  | { type: 'JobDispatched'; quoteId: string; crew: string; occurredAt: string }
-  | { type: 'WorkStarted' | 'QuoteFullyPaid'; quoteId: string; occurredAt: string }
-  | {
-      type: 'LoyaltyStampEarned';
-      quoteId: string;
-      progress: number;
-      goal: number;
-      rewardUnlocked: boolean;
-      occurredAt: string;
-    };
 
 export function Board() {
   return (
@@ -37,12 +25,14 @@ export function Board() {
   );
 }
 
-function describe(e: DomainEvent): string | null {
+function describe(e: BoardEvent): string | null {
   switch (e.type) {
     case 'PaymentReceived':
       return `Pago CoDi de ${formatMoney(e.amountCents / 100)} (${e.channel === 'CODI_QR' ? 'QR' : 'celular'})`;
     case 'JobDispatched':
-      return `${e.crew} activada`;
+      return `${e.crew} activada${e.paymentToStartMs === null ? '' : ` ${formatBankLatency(e.paymentToStartMs)} después del pago`}`;
+    case 'PaymentRequested':
+      return `Cobro CoDi enviado (${e.channel === 'CODI_QR' ? 'QR' : 'celular'}) por ${formatMoney(e.amountCents / 100)}`;
     case 'QuoteFullyPaid':
       return 'Cotización liquidada';
     case 'LoyaltyStampEarned':
@@ -50,6 +40,7 @@ function describe(e: DomainEvent): string | null {
         ? 'Cliente frecuente: ¡recompensa desbloqueada!'
         : `Sello de lealtad (${e.progress} de ${e.goal})`;
     case 'WorkStarted':
+    case 'QuoteCreated':
       return null;
   }
 }
@@ -93,7 +84,7 @@ function JobBoard() {
         });
       },
       domain: (data) => {
-        const e = data as DomainEvent;
+        const e = data as BoardEvent;
         if (e.type === 'PaymentReceived') setHealthKey((k) => k + 1);
         const text = describe(e);
         if (text)
@@ -133,7 +124,12 @@ function JobBoard() {
                 <strong>{j.title}</strong>
                 <span>{j.customerName}</span>
                 <span className="crew">{j.crew}</span>
-                <span className="muted">Arrancó {formatTime(j.dispatchedAt)}</span>
+                <span className="muted">
+                  Arrancó {formatTime(j.dispatchedAt)}
+                  {j.paymentToStartMs !== null &&
+                    ` · ${formatBankLatency(j.paymentToStartMs)} después del pago`}
+                  {j.via === 'conciliacion' && ' · por conciliación'}
+                </span>
               </li>
             ))}
           </ol>

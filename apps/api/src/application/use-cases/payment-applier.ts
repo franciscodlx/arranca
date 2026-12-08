@@ -1,5 +1,5 @@
 import type { DomainEvent } from '../../domain/events.js';
-import type { Job } from '../../domain/job.js';
+import { paymentToStartMs, type Job, type PaymentVia } from '../../domain/job.js';
 import { LoyaltyCard, type LoyaltyPolicy } from '../../domain/loyalty.js';
 import type { Money } from '../../domain/money.js';
 import { markRequestPaid, type PaymentChannel, type PaymentRequest } from '../../domain/payment-request.js';
@@ -19,6 +19,7 @@ export interface ConfirmedPayment {
   amount: Money;
   channel: PaymentChannel;
   paidAt: Date;
+  via: PaymentVia;
 }
 
 export type ApplyOutcome = 'applied' | 'duplicate' | 'unmatched';
@@ -71,6 +72,9 @@ export class PaymentApplier {
         title: quote.title,
         customerName: quote.customerName,
         dispatchedAt: clock.now(),
+        paidAt: payment.paidAt,
+        quotedAt: quote.createdAt,
+        via: payment.via,
       };
       jobs.insert(job);
       events.push({
@@ -78,6 +82,8 @@ export class PaymentApplier {
         quoteId: quote.id,
         jobId: job.id,
         crew: job.crew,
+        paymentToStartMs: paymentToStartMs(job),
+        via: payment.via,
         occurredAt: job.dispatchedAt,
       });
     }

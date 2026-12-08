@@ -178,6 +178,9 @@ main {
   margin-inline: auto;
   padding-block: 1.25rem 3rem;
 }
+main.wide {
+  inline-size: min(100% - 2rem, 90rem);
+}
 
 .sim-banner {
   margin: 0;
@@ -684,4 +687,126 @@ button.recording {
   background: var(--color-brand);
   border-color: var(--color-brand);
   color: var(--color-on-brand);
+}
+
+/* ── Modo presentador (iteración 5): legible desde el fondo de la sala ── */
+.stage {
+  display: grid;
+  gap: 1rem;
+}
+@media (width >= 64rem) {
+  .stage {
+    grid-template-columns: 2fr 1fr;
+    align-items: start;
+  }
+  .stage > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+.hero-metric {
+  margin-block: 1rem;
+  padding: 1.25rem;
+  border-radius: 1rem;
+  border: 2px solid var(--color-brand);
+  text-align: center;
+}
+.hero-metric p {
+  margin: 0;
+}
+.hero-label {
+  font-weight: 700;
+  font-size: 1.25rem;
+}
+.hero-value {
+  font-size: clamp(3rem, 2rem + 6vw, 6rem);
+  font-weight: 800;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-brand);
+}
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+}
+.stats div {
+  padding: 0.9rem 1rem;
+  border-radius: 0.75rem;
+  border: 2px solid color-mix(in oklch, var(--color-border) 40%, transparent);
+}
+.stats dt {
+  color: var(--color-muted);
+  font-weight: 600;
+}
+.stats dd {
+  margin: 0.25rem 0 0;
+  font-size: 1.9rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.journey {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.6rem;
+}
+.journey li {
+  display: grid;
+  grid-template-columns: 2.25rem 1fr auto;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.75rem 0.9rem;
+  border-radius: 0.75rem;
+  border: 2px dashed color-mix(in oklch, var(--color-border) 60%, transparent);
+}
+.journey li.done {
+  border-style: solid;
+  border-color: var(--color-brand);
+}
+.journey-mark {
+  display: grid;
+  place-items: center;
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
+  border-radius: 50%;
+  border: 2px solid var(--color-border);
+  font-weight: 800;
+}
+.journey li.done .journey-mark {
+  background: var(--color-brand);
+  border-color: var(--color-brand);
+  color: var(--color-on-brand);
+}
+.journey-text {
+  display: grid;
+  gap: 0.1rem;
+  font-size: 1.15rem;
+}
+.journey-time {
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .journey li.done .journey-mark {
+    animation: marca 500ms ease-out;
+  }
+  /* Solo escala: sin opacidad sobre texto. */
+  @keyframes marca {
+    from {
+      transform: scale(0.6);
+    }
+  }
+}
+.follow {
+  justify-items: center;
+  text-align: center;
+}
+@media (forced-colors: active) {
+  .journey li.done .journey-mark {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
 }

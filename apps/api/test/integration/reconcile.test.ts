@@ -106,7 +106,12 @@ describe('Conciliación: el webhook se perdió, pero el trabajo arranca igual (u
       .send(body);
     expect(late.body.outcome).toBe('duplicate');
     expect((await view(c.app, quoteId)).payments).toHaveLength(1);
-    expect((await request(c.app).get('/api/jobs').set(auth)).body.jobs).toHaveLength(1);
+    const jobs = (await request(c.app).get('/api/jobs').set(auth)).body.jobs;
+    expect(jobs).toHaveLength(1);
+    // El trabajo lo arrancó la conciliación; el webhook tardío cuenta como cargo duplicado bloqueado.
+    expect(jobs[0].via).toBe('conciliacion');
+    const metrics = (await request(c.app).get('/api/metrics').set(auth)).body;
+    expect(metrics).toMatchObject({ viaReconcile: 1, viaWebhook: 0, duplicatesBlocked: 1 });
   });
 
   it('no pregunta por cobros vencidos más allá del margen', async () => {

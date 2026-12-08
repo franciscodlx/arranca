@@ -6,10 +6,13 @@ export function Layout({
   title,
   children,
   nav = true,
+  wide = false,
 }: {
   title: string;
   children: ReactNode;
   nav?: boolean;
+  /** Ancho completo (modo presentador en proyector). */
+  wide?: boolean;
 }) {
   const info = useServerInfo();
   useEffect(() => {
@@ -50,11 +53,20 @@ export function Layout({
                   Tablero
                 </a>
               </li>
+              <li>
+                <a
+                  href="/presentador"
+                  onClick={go('/presentador')}
+                  aria-current={location.pathname === '/presentador' ? 'page' : undefined}
+                >
+                  Presentador
+                </a>
+              </li>
             </ul>
           </nav>
         )}
       </header>
-      <main id="contenido">
+      <main id="contenido" className={wide ? 'wide' : undefined}>
         {info?.mode === 'simulator' && (
           <p className="sim-banner" role="note">
             Modo demostración: los pagos se simulan, no se mueve dinero real.

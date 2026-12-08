@@ -10,6 +10,7 @@ import { GetPaymentDiagnostics } from '../application/use-cases/payment-diagnost
 import { ReconcilePayments } from '../application/use-cases/reconcile-payments.js';
 import { ListJobs } from '../application/use-cases/list-jobs.js';
 import { GetQuoteView } from '../application/use-cases/quote-view.js';
+import { GetDemoMetrics } from '../application/use-cases/demo-metrics.js';
 import { RequestPayment } from '../application/use-cases/request-payment.js';
 import { InMemoryEventBus } from '../infrastructure/events/in-memory-event-bus.js';
 import {
@@ -81,11 +82,12 @@ export function buildContainer(config: AppConfig, logger: Logger, overrides: Con
 
   const uow = new SqliteUnitOfWork(db);
   const inbox = new SqliteWebhookInbox(db);
+  const ledger = new SqlitePaymentLedger(db);
   const applier = new PaymentApplier({
     quotes,
     requests,
     jobs,
-    ledger: new SqlitePaymentLedger(db),
+    ledger,
     roster: new RoundRobinRoster(config.crews),
     ids,
     clock,
@@ -143,19 +145,28 @@ export function buildContainer(config: AppConfig, logger: Logger, overrides: Con
     : undefined;
 
   const app = createHttpApp({
-    createQuote: new CreateQuote({ quotes, loyalty, loyaltyPolicy, uow, ids, clock }),
+    createQuote: new CreateQuote({ quotes, loyalty, loyaltyPolicy, uow, ids, clock, publisher: bus }),
     draftQuote,
     loyaltySummary,
-    requestPayment: new RequestPayment(quotes, requests, gateway, ids, clock, {
-      businessName: config.businessName,
-      expiresInSeconds: config.paymentExpirationSeconds,
-      maxRequestsPerQuote: config.maxRequestsPerQuote,
-    }),
+    requestPayment: new RequestPayment(
+      quotes,
+      requests,
+      gateway,
+      ids,
+      clock,
+      {
+        businessName: config.businessName,
+        expiresInSeconds: config.paymentExpirationSeconds,
+        maxRequestsPerQuote: config.maxRequestsPerQuote,
+      },
+      bus,
+    ),
     handleNotification,
     reconcile: runReconcile,
     diagnostics,
     getQuoteView: new GetQuoteView(quotes, requests, jobs, clock, loyaltySummary),
     listJobs: new ListJobs(jobs),
+    metrics: new GetDemoMetrics(jobs, ledger, inbox, () => clock.now()),
     events: bus,
     adminToken: config.adminToken,
     publicBaseUrl: config.publicBaseUrl,

@@ -5,6 +5,7 @@ import { NotFoundError, TooManyRequestsError } from '../errors.js';
 import type {
   Clock,
   CodiCharge,
+  EventPublisher,
   IdGenerator,
   PaymentGateway,
   PaymentRequestRepository,
@@ -49,6 +50,8 @@ export class RequestPayment {
     private readonly ids: IdGenerator,
     private readonly clock: Clock,
     private readonly config: RequestPaymentConfig,
+    /** Opcional: el modo presentador sigue el recorrido con PaymentRequested. */
+    private readonly publisher?: EventPublisher,
   ) {}
 
   async execute(input: RequestPaymentInput): Promise<PaymentRequest> {
@@ -99,6 +102,16 @@ export class RequestPayment {
       };
     }
     this.requests.save(request);
+    this.publisher?.publish([
+      {
+        type: 'PaymentRequested',
+        quoteId: quote.id,
+        channel: request.channel,
+        purpose: request.purpose,
+        amountCents: request.amount.cents,
+        occurredAt: request.createdAt,
+      },
+    ]);
     return request;
   }
 }

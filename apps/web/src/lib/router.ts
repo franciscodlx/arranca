@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-/** Enrutador mínimo con la History API: tres pantallas no justifican una dependencia. */
+/** Enrutador mínimo con la History API: cuatro pantallas no justifican una dependencia. */
 export function usePath(): string {
   const [path, setPath] = useState(() => window.location.pathname);
   useEffect(() => {
@@ -23,11 +23,16 @@ export function navigate(to: string): void {
 }
 
 export type Route =
-  { name: 'business' } | { name: 'board' } | { name: 'customer'; id: string } | { name: 'notFound' };
+  | { name: 'business' }
+  | { name: 'board' }
+  | { name: 'presenter' }
+  | { name: 'customer'; id: string }
+  | { name: 'notFound' };
 
 export function matchRoute(path: string): Route {
   if (path === '/' || path === '') return { name: 'business' };
   if (path === '/tablero') return { name: 'board' };
+  if (path === '/presentador') return { name: 'presenter' };
   const m = /^\/c\/([A-Za-z0-9-]{8,64})\/?$/.exec(path);
   if (m?.[1]) return { name: 'customer', id: m[1] };
   return { name: 'notFound' };

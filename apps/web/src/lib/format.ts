@@ -4,6 +4,31 @@ const time = new Intl.DateTimeFormat('es-MX', { hour: '2-digit', minute: '2-digi
 export const formatMoney = (pesos: number): string => money.format(pesos);
 export const formatTime = (iso: string): string => time.format(new Date(iso));
 
+const seconds = new Intl.NumberFormat('es-MX', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+/**
+ * Latencia medida contra la hora del banco. Pey manda `datePaid` en segundos (sin milisegundos),
+ * así que el valor puede llevar hasta 1 s de más: no se muestran decimales que no existen.
+ */
+export function formatBankLatency(ms: number): string {
+  if (ms < 1000) return 'menos de 1 s';
+  if (ms < 60_000) return `${String(Math.round(ms / 1000))} s`;
+  return formatDuration(ms);
+}
+
+/** Duración legible para el público: «0.8 s», «2 min 05 s», «1 h 20 min». */
+export function formatDuration(ms: number): string {
+  const safe = Math.max(0, ms);
+  if (safe < 60_000) return `${seconds.format(safe / 1000)} s`;
+  const totalSeconds = Math.round(safe / 1000);
+  if (totalSeconds < 3600) {
+    const s = totalSeconds % 60;
+    return `${String(Math.floor(totalSeconds / 60))} min ${String(s).padStart(2, '0')} s`;
+  }
+  const totalMinutes = Math.round(safe / 60_000);
+  return `${String(Math.floor(totalMinutes / 60))} h ${String(totalMinutes % 60)} min`;
+}
+
 /** Total que se verá antes de guardar; mismo redondeo que el servidor (centavos). */
 export function previewTotals(
   items: { quantity: number; unitPrice: number }[],

@@ -1,7 +1,28 @@
 import { describe, expect, it } from 'vitest';
-import { formatMoney, phoneDigits, previewTotals, statusSentence, whatsappLink } from './format';
+import {
+  formatBankLatency,
+  formatDuration,
+  formatMoney,
+  phoneDigits,
+  previewTotals,
+  statusSentence,
+  whatsappLink,
+} from './format';
 
 describe('format', () => {
+  it('formatea duraciones para el público', () => {
+    expect(formatDuration(850)).toBe('0.9 s');
+    expect(formatDuration(-20)).toBe('0.0 s');
+    expect(formatDuration(125_000)).toBe('2 min 05 s');
+    expect(formatDuration(4_800_000)).toBe('1 h 20 min');
+  });
+
+  it('no inventa decimales en la latencia contra el reloj del banco (resolución de 1 s)', () => {
+    expect(formatBankLatency(300)).toBe('menos de 1 s');
+    expect(formatBankLatency(1400)).toBe('1 s');
+    expect(formatBankLatency(125_000)).toBe('2 min 05 s');
+  });
+
   it('calcula total y anticipo en centavos', () => {
     expect(previewTotals([{ quantity: 3, unitPrice: 0.1 }], 50)).toMatchObject({ total: 0.3, deposit: 0.15 });
     expect(

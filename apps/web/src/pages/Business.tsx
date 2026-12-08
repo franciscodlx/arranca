@@ -186,6 +186,16 @@ function QuoteForm() {
             >
               Ver como cliente
             </a>
+            <a
+              className="button"
+              href={`/presentador?cotizacion=${quote.id}`}
+              onClick={(e) => {
+                e.preventDefault();
+                navigate(`/presentador?cotizacion=${quote.id}`);
+              }}
+            >
+              Proyectar recorrido
+            </a>
           </div>
         </div>
         <button

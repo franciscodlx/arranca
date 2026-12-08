@@ -1,4 +1,4 @@
-import type { Job } from '../../domain/job.js';
+import { paymentToStartMs, type Job, type PaymentVia } from '../../domain/job.js';
 import type { JobRepository } from '../ports.js';
 
 export interface JobView {
@@ -8,6 +8,8 @@ export interface JobView {
   title: string;
   customerName: string;
   dispatchedAt: string;
+  paymentToStartMs: number | null;
+  via: PaymentVia | null;
 }
 
 export const toJobView = (j: Job): JobView => ({
@@ -17,6 +19,8 @@ export const toJobView = (j: Job): JobView => ({
   title: j.title,
   customerName: j.customerName,
   dispatchedAt: j.dispatchedAt.toISOString(),
+  paymentToStartMs: paymentToStartMs(j),
+  via: j.via ?? null,
 });
 
 /** Tablero del equipo: trabajos que arrancaron porque el pago se confirmó. */

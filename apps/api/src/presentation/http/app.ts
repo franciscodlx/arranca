@@ -2,6 +2,7 @@ import express, { type Express, type Request } from 'express';
 import helmet from 'helmet';
 import type { EventStream } from '../../application/ports.js';
 import type { CreateQuote } from '../../application/use-cases/create-quote.js';
+import type { DemoMetrics } from '../../application/use-cases/demo-metrics.js';
 import type { DraftQuote } from '../../application/use-cases/draft-quote.js';
 import type { GetLoyaltySummary } from '../../application/use-cases/loyalty-summary.js';
 import type { HandlePaymentNotification } from '../../application/use-cases/handle-payment-notification.js';
@@ -38,6 +39,7 @@ export interface HttpDeps {
   diagnostics: GetPaymentDiagnostics;
   getQuoteView: GetQuoteView;
   listJobs: ListJobs;
+  metrics: { execute(): DemoMetrics };
   events: EventStream;
   adminToken: string;
   publicBaseUrl: string;
@@ -118,6 +120,11 @@ export function createHttpApp(deps: HttpDeps): Express {
 
   app.get('/api/jobs', admin, (_req, res) => {
     res.json({ jobs: deps.listJobs.execute() });
+  });
+
+  // Modo presentador: métricas del recorrido (pago → arranque, cobrado, duplicados bloqueados).
+  app.get('/api/metrics', admin, (_req, res) => {
+    res.json(deps.metrics.execute());
   });
 
   // ── Diagnóstico: ¿están llegando las notificaciones del banco? ──

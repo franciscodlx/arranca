@@ -57,7 +57,10 @@ export class HandlePaymentNotification {
     const { reader, inbox, uow } = this.deps;
     const notification = reader.read(rawBody, headers);
 
-    if (inbox.has(notification.deliveryId)) return { outcome: 'duplicate', events: [] };
+    if (inbox.has(notification.deliveryId)) {
+      inbox.recordRedelivery(notification.deliveryId);
+      return { outcome: 'duplicate', events: [] };
+    }
 
     if (notification.kind === 'other') {
       uow.run(() => {
@@ -76,7 +79,10 @@ export class HandlePaymentNotification {
 
     const result = uow.run((): NotificationResult => {
       // Re-chequeo dentro de la transacción: dos entregas simultáneas no pasan ambas.
-      if (inbox.has(notification.deliveryId)) return { outcome: 'duplicate', events: [] };
+      if (inbox.has(notification.deliveryId)) {
+        inbox.recordRedelivery(notification.deliveryId);
+        return { outcome: 'duplicate', events: [] };
+      }
       const request = this.match(notification);
       const applied = request
         ? this.deps.applier.apply(request, {
@@ -84,6 +90,7 @@ export class HandlePaymentNotification {
             amount,
             channel: notification.channel,
             paidAt: notification.paidAt,
+            via: 'webhook',
           })
         : { outcome: 'unmatched' as const, events: [] };
       inbox.record(notification.deliveryId, notification.eventType, applied.outcome);

@@ -86,6 +86,7 @@ export class ReconcilePayments {
         amount: tx.amount,
         channel: request.channel,
         paidAt: tx.paidAt ?? this.deps.clock.now(),
+        via: 'conciliacion',
       });
       events = r.events;
       return r.outcome;

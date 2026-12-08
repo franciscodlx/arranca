@@ -39,6 +39,8 @@ export interface PaymentLedger {
     amount: Money;
     channel: PaymentChannel;
   }): boolean;
+  /** Cargos aplicados y su suma (lo que el negocio cobró por CoDi). */
+  totals(): { count: number; amount: Money };
 }
 
 /** Bandeja de entrada de webhooks: deduplica entregas por su webhook-id. */
@@ -46,6 +48,10 @@ export interface WebhookInbox {
   has(deliveryId: string): boolean;
   record(deliveryId: string, eventType: string, outcome: string): void;
   recent(limit: number): WebhookDelivery[];
+  /** Pey reenvió una entrega ya procesada (mismo webhook-id): se cuenta y no se vuelve a aplicar. */
+  recordRedelivery(deliveryId: string): void;
+  /** Entregas por resultado (`applied`, `duplicate`, `unmatched`…) y reenvíos bloqueados. */
+  counts(): { byOutcome: Record<string, number>; redeliveries: number };
 }
 
 export interface WebhookDelivery {

@@ -65,6 +65,11 @@ const MIGRATIONS: readonly string[] = [
      snapshot TEXT NOT NULL,
      updated_at TEXT NOT NULL
    );`,
+  // Iteración 5: métricas del recorrido (pago → arranque) y reenvíos bloqueados.
+  `ALTER TABLE jobs ADD COLUMN paid_at TEXT;
+   ALTER TABLE jobs ADD COLUMN quoted_at TEXT;
+   ALTER TABLE jobs ADD COLUMN via TEXT;
+   ALTER TABLE webhook_inbox ADD COLUMN redeliveries INTEGER NOT NULL DEFAULT 0;`,
 ];
 
 export function openDatabase(path: string): Db {
@@ -223,6 +228,13 @@ export class SqlitePaymentLedger implements PaymentLedger {
       .run(entry.transactionId, entry.quoteId, entry.amount.cents, entry.channel, new Date().toISOString());
     return result.changes === 1;
   }
+
+  totals(): { count: number; amount: Money } {
+    const row = this.db
+      .prepare('SELECT COUNT(*) AS count, COALESCE(SUM(amount_cents), 0) AS cents FROM payment_ledger')
+      .get() as { count: number; cents: number };
+    return { count: row.count, amount: Money.ofCents(row.cents) };
+  }
 }
 
 interface JobRow {
@@ -232,6 +244,9 @@ interface JobRow {
   title: string;
   customer_name: string;
   dispatched_at: string;
+  paid_at: string | null;
+  quoted_at: string | null;
+  via: string | null;
 }
 
 const toJob = (r: JobRow): Job => ({
@@ -241,6 +256,9 @@ const toJob = (r: JobRow): Job => ({
   title: r.title,
   customerName: r.customer_name,
   dispatchedAt: new Date(r.dispatched_at),
+  ...(r.paid_at ? { paidAt: new Date(r.paid_at) } : {}),
+  ...(r.quoted_at ? { quotedAt: new Date(r.quoted_at) } : {}),
+  ...(r.via === 'webhook' || r.via === 'conciliacion' ? { via: r.via } : {}),
 });
 
 export class SqliteJobRepository implements JobRepository {
@@ -249,9 +267,20 @@ export class SqliteJobRepository implements JobRepository {
   insert(job: Job): void {
     this.db
       .prepare(
-        'INSERT INTO jobs (id, quote_id, crew, title, customer_name, dispatched_at) VALUES (?, ?, ?, ?, ?, ?)',
+        `INSERT INTO jobs (id, quote_id, crew, title, customer_name, dispatched_at, paid_at, quoted_at, via)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .run(job.id, job.quoteId, job.crew, job.title, job.customerName, job.dispatchedAt.toISOString());
+      .run(
+        job.id,
+        job.quoteId,
+        job.crew,
+        job.title,
+        job.customerName,
+        job.dispatchedAt.toISOString(),
+        job.paidAt?.toISOString() ?? null,
+        job.quotedAt?.toISOString() ?? null,
+        job.via ?? null,
+      );
   }
 
   findByQuoteId(quoteId: string): Job | null {
@@ -278,6 +307,22 @@ export class SqliteWebhookInbox implements WebhookInbox {
          ON CONFLICT(delivery_id) DO NOTHING`,
       )
       .run(deliveryId, eventType, outcome, new Date().toISOString());
+  }
+
+  recordRedelivery(deliveryId: string): void {
+    this.db
+      .prepare('UPDATE webhook_inbox SET redeliveries = redeliveries + 1 WHERE delivery_id = ?')
+      .run(deliveryId);
+  }
+
+  counts(): { byOutcome: Record<string, number>; redeliveries: number } {
+    const rows = this.db
+      .prepare('SELECT outcome, COUNT(*) AS n, SUM(redeliveries) AS r FROM webhook_inbox GROUP BY outcome')
+      .all() as { outcome: string; n: number; r: number }[];
+    return {
+      byOutcome: Object.fromEntries(rows.map((row) => [row.outcome, row.n])),
+      redeliveries: rows.reduce((sum, row) => sum + row.r, 0),
+    };
   }
 
   recent(limit: number): WebhookDelivery[] {
