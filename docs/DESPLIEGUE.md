@@ -72,6 +72,20 @@ En `live`, la app **no arranca** si falta la API key, si el secreto no empieza c
 el token tiene menos de 16 caracteres. Revisa con
 `ssh franciscodlx@nitro-lab 'cd ~/arranca && docker compose -f src/deploy/compose.yaml logs --tail 30 app'`.
 
+## 4a. Registrar tu CLABE para recibir CoDi (si Pey responde «API key does not have CoDi enabled»)
+
+Ese error significa que la API key no tiene una cuenta CoDi ligada. Regístrala desde la app:
+
+1. Abre `https://arranca.franciscodlx.dev/cuenta` y entra con tu `ADMIN_TOKEN`.
+2. Captura alias, titular, la **CLABE de tu banco** (debe tener CoDi) y si es empresa o persona.
+3. Queda **Pendiente**: Pey la envía a Banxico. El alta tarda **hasta 5 días hábiles**.
+4. Cuando quede activa, Pey manda `bank.account.updated` a tu mismo webhook y la pantalla dirá
+   **Activa** (o pulsa «Revisar estado ahora»). Desde ese momento, cada QR y cada notificación
+   cobran a esa cuenta.
+
+Mientras tanto puedes probar el **enlace de pago** («Pagar con tarjeta u otro método»), si tu
+cuenta de Pey tiene ese método habilitado. Usa el mismo webhook (`payment_link.status_updated`).
+
 ## 4b. Cotizar hablando con Muse (opcional)
 
 Agrega `MUSE_API_KEY=...` (dev.meta.ai → API keys) a tu `.env` local y redepliega con `deploy/deploy.sh --sync-env`.

@@ -56,12 +56,57 @@ describe('PeyNotificationReader', () => {
   });
 
   it('deja pasar otros eventos como «other»', () => {
-    const { body, headers } = signed({ type: 'bank.account.updated', bankAccountId: 'b1' }, 'msg_2');
+    const { body, headers } = signed({ type: 'customer.updated', id: 'c1' }, 'msg_2');
     expect(reader.read(body, headers)).toEqual({
       kind: 'other',
       deliveryId: 'msg_2',
-      eventType: 'bank.account.updated',
+      eventType: 'customer.updated',
     });
+  });
+
+  it('lee la cuenta bancaria activada (bank.account.updated)', () => {
+    const event = { type: 'bank.account.updated', bankAccountId: 'BA1', codiStatus: 'ACTIVE', clabe: '0' };
+    const { body, headers } = signed(event, 'msg_ba');
+    expect(reader.read(body, headers)).toEqual({
+      kind: 'bank_account_active',
+      deliveryId: 'msg_ba',
+      eventType: 'bank.account.updated',
+      bankAccountId: 'BA1',
+    });
+  });
+
+  it('lee las transacciones del enlace de pago con el monto base (sin propina ni comisión)', () => {
+    const event = {
+      apiKeyId: 'k',
+      type: 'payment_link.status_updated',
+      paymentLinkId: 'PL1',
+      status: 'PAID',
+      clientReferenceId: 'pr-1',
+      remainingAmount: 0,
+      transactions: [
+        {
+          transactionId: 'TX1',
+          paymentMethod: 'CARD',
+          datePaid: 1715000000,
+          amount: 153.5,
+          amountBreakdown: { base: 100, tip: 50, fee: 3.5 },
+          metadata: { externalMetadata: { quoteId: 'q1' } },
+        },
+      ],
+    };
+    const { body, headers } = signed(event, 'msg_pl');
+    const read = reader.read(body, headers);
+    expect(read).toMatchObject({
+      kind: 'payment_link_paid',
+      paymentLinkId: 'PL1',
+      clientReferenceId: 'pr-1',
+    });
+    if (read.kind !== 'payment_link_paid') throw new Error('tipo');
+    expect(read.transactions[0]?.amount.cents).toBe(10_000);
+    expect(read.transactions[0]?.externalMetadata).toEqual({ quoteId: 'q1' });
+
+    const processing = signed({ ...event, status: 'PROCESSING', transactions: [] }, 'msg_pl2');
+    expect(reader.read(processing.body, processing.headers).kind).toBe('other');
   });
 
   it('verifica la firma antes de mirar el contenido', () => {

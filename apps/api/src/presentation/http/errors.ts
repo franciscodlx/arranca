@@ -18,6 +18,8 @@ const DOMAIN_STATUS: Record<DomainError['code'], number> = {
   NOTHING_TO_CHARGE: 409,
   QUOTE_NOT_PAYABLE: 409,
   NO_REWARD_AVAILABLE: 409,
+  INVALID_CLABE: 422,
+  INVALID_TAX_ID: 422,
 };
 
 export function errorHandler(logger: Logger) {

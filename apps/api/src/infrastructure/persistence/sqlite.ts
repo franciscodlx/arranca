@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import Database from 'better-sqlite3';
 import type {
+  BusinessAccountRepository,
   WebhookDelivery,
   JobRepository,
   LoyaltyRepository,
@@ -11,6 +12,7 @@ import type {
   UnitOfWork,
   WebhookInbox,
 } from '../../application/ports.js';
+import type { BusinessAccount } from '../../domain/business-account.js';
 import type { Job } from '../../domain/job.js';
 import { Money } from '../../domain/money.js';
 import type { PaymentChannel, PaymentRequest } from '../../domain/payment-request.js';
@@ -70,6 +72,14 @@ const MIGRATIONS: readonly string[] = [
    ALTER TABLE jobs ADD COLUMN quoted_at TEXT;
    ALTER TABLE jobs ADD COLUMN via TEXT;
    ALTER TABLE webhook_inbox ADD COLUMN redeliveries INTEGER NOT NULL DEFAULT 0;`,
+  // Iteración 6: enlace de pago de Pey y la cuenta CLABE del negocio (una sola fila).
+  `ALTER TABLE payment_requests ADD COLUMN payment_link_id TEXT;
+   CREATE UNIQUE INDEX payment_requests_link ON payment_requests(payment_link_id);
+   CREATE TABLE business_account (
+     id INTEGER PRIMARY KEY CHECK (id = 1),
+     snapshot TEXT NOT NULL,
+     updated_at TEXT NOT NULL
+   );`,
 ];
 
 export function openDatabase(path: string): Db {
@@ -155,8 +165,9 @@ export class SqlitePaymentRequestRepository implements PaymentRequestRepository 
     };
     this.db
       .prepare(
-        `INSERT INTO payment_requests (id, quote_id, codi_qr_id, provider_tx_id, status, snapshot, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO payment_requests
+           (id, quote_id, codi_qr_id, provider_tx_id, payment_link_id, status, snapshot, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET status = excluded.status, snapshot = excluded.snapshot`,
       )
       .run(
@@ -164,6 +175,7 @@ export class SqlitePaymentRequestRepository implements PaymentRequestRepository 
         r.quoteId,
         r.providerRef.codiQrId ?? null,
         r.providerRef.transactionId ?? null,
+        r.providerRef.paymentLinkId ?? null,
         r.status,
         JSON.stringify(stored),
         stored.createdAt,
@@ -181,6 +193,14 @@ export class SqlitePaymentRequestRepository implements PaymentRequestRepository 
       this.db
         .prepare('SELECT snapshot FROM payment_requests WHERE codi_qr_id = ?')
         .get(codiQrId) as RequestRow,
+    );
+  }
+
+  findByPaymentLinkId(paymentLinkId: string): PaymentRequest | null {
+    return toRequest(
+      this.db
+        .prepare('SELECT snapshot FROM payment_requests WHERE payment_link_id = ?')
+        .get(paymentLinkId) as RequestRow,
     );
   }
 
@@ -360,5 +380,31 @@ export class SqliteLoyaltyRepository implements LoyaltyRepository {
          ON CONFLICT(customer_key) DO UPDATE SET snapshot = excluded.snapshot, updated_at = excluded.updated_at`,
       )
       .run(card.customerKey, JSON.stringify(card.toSnapshot()), new Date().toISOString());
+  }
+}
+
+interface StoredAccount extends Omit<BusinessAccount, 'updatedAt'> {
+  updatedAt: string;
+}
+
+export class SqliteBusinessAccountRepository implements BusinessAccountRepository {
+  constructor(private readonly db: Db) {}
+
+  current(): BusinessAccount | null {
+    const row = this.db.prepare('SELECT snapshot FROM business_account WHERE id = 1').get() as
+      { snapshot: string } | undefined;
+    if (!row) return null;
+    const stored = JSON.parse(row.snapshot) as StoredAccount;
+    return { ...stored, updatedAt: new Date(stored.updatedAt) };
+  }
+
+  save(account: BusinessAccount): void {
+    const stored: StoredAccount = { ...account, updatedAt: account.updatedAt.toISOString() };
+    this.db
+      .prepare(
+        `INSERT INTO business_account (id, snapshot, updated_at) VALUES (1, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET snapshot = excluded.snapshot, updated_at = excluded.updated_at`,
+      )
+      .run(JSON.stringify(stored), stored.updatedAt);
   }
 }

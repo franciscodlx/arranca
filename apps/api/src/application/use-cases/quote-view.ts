@@ -39,6 +39,8 @@ export interface PaymentRequestView {
   status: PaymentRequest['status'];
   qrString: string | null;
   phoneMasked: string | null;
+  /** Página de pago de Pey (solo enlace). */
+  linkUrl: string | null;
   createdAt: string;
   expiresAt: string;
 }
@@ -52,6 +54,7 @@ export function toPaymentRequestView(r: PaymentRequest): PaymentRequestView {
     status: r.status,
     qrString: r.qrString ?? null,
     phoneMasked: r.phoneMasked ?? null,
+    linkUrl: r.linkUrl ?? null,
     createdAt: r.createdAt.toISOString(),
     expiresAt: r.expiresAt.toISOString(),
   };

@@ -130,7 +130,9 @@ h2 {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
+  /* Cinco secciones: en celular el menú baja a su propia línea en vez de salirse de la barra. */
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
   padding: 0.75rem clamp(1rem, 4vw, 2rem);
   background: var(--color-brand);
   color: var(--color-on-brand);
@@ -148,6 +150,7 @@ h2 {
 }
 .topbar nav ul {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.25rem;
   margin: 0;
   padding: 0;
@@ -156,7 +159,7 @@ h2 {
 .topbar nav a {
   display: inline-block;
   min-block-size: 44px;
-  padding: 0.6rem 0.9rem;
+  padding: 0.6rem clamp(0.5rem, 2vw, 0.9rem);
   border-radius: 0.5rem;
   color: inherit;
   text-decoration: none;

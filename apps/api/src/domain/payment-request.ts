@@ -1,6 +1,7 @@
 import type { Money } from './money.js';
 
-export type PaymentChannel = 'CODI_QR' | 'CODI_PUSH';
+/** QR CoDi, notificación CoDi al celular o enlace de pago de Pey (tarjeta o CoDi). */
+export type PaymentChannel = 'CODI_QR' | 'CODI_PUSH' | 'PAYMENT_LINK';
 export type PaymentPurpose = 'DEPOSIT' | 'BALANCE';
 export type PaymentRequestStatus = 'PENDING' | 'PAID';
 
@@ -12,6 +13,8 @@ export interface ProviderRef {
   transactionId?: string;
   /** Folio CoDi de 20 dígitos (solo notificación). */
   codiId?: string;
+  /** ULID del enlace de pago (POST /payment-link/create → id). */
+  paymentLinkId?: string;
 }
 
 /** Un cobro concreto emitido para una cotización: un QR o una notificación al celular. */
@@ -27,6 +30,8 @@ export interface PaymentRequest {
   readonly qrString?: string;
   /** Celular enmascarado (solo canal push). */
   readonly phoneMasked?: string;
+  /** Página de pago de Pey a la que se lleva al cliente (solo enlace de pago). */
+  readonly linkUrl?: string;
   readonly createdAt: Date;
   readonly expiresAt: Date;
   status: PaymentRequestStatus;

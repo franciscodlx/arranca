@@ -62,6 +62,15 @@ export function Layout({
                   Presentador
                 </a>
               </li>
+              <li>
+                <a
+                  href="/cuenta"
+                  onClick={go('/cuenta')}
+                  aria-current={location.pathname === '/cuenta' ? 'page' : undefined}
+                >
+                  Cuenta
+                </a>
+              </li>
             </ul>
           </nav>
         )}

@@ -14,6 +14,7 @@ activada y pantalla del cliente en vivo. Guía de usuario: `README.md`. Arquitec
 - **Idempotencia** (ADR 0002/0008): cualquier efecto nuevo de un pago va en `PaymentApplier` (lo usan el webhook y la conciliación), dentro de la `UnitOfWork`, y se publica después del commit.
 - **IA (ADR 0009):** el borrador de Muse (Meta Model API) nunca crea nada; todo pasa por `sanitize()` y el negocio revisa. Pruebas, E2E y CI usan `QUOTE_AI=reglas` (sin red ni costo); para Muse en pruebas, inyecta un doble (`overrides.drafter` o `fetch`). `draft:try` cobra tokens: no lo corras sin que el usuario lo pida.
 - **Lealtad (ADR 0010):** el sello va en `PaymentApplier` (en `QuoteFullyPaid`), nunca en otro lado.
+- **Cuenta CoDi y enlace (ADR 0012):** la CLABE completa nunca se guarda ni se devuelve (solo `clabeMasked`). Todo pago nuevo, también los del enlace, pasa por `PaymentApplier` con su `transactionId`. Registrar una cuenta en `live` es una acción real en Pey/Banxico: no lo hagas sin que el usuario lo pida.
 - **Métricas (ADR 0011):** salen de los datos guardados (`summarizeJobs`, `GET /api/metrics`), nunca de analítica externa. Pey manda `datePaid` en segundos: la latencia pago → arranque se muestra con `formatBankLatency` (sin decimales). Guion de la demo: `docs/GUION-DEMO.md`.
 - **Producción:** `pnpm smoke:live` es de solo lectura y se puede correr. Para consultar la base de nitro-lab, envía un script a `docker compose exec -T app node -` y saca solo conteos y estados, nunca datos de clientes.
 

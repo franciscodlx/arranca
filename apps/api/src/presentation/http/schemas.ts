@@ -25,8 +25,16 @@ export const draftQuoteBody = z.object({
 export const loyaltyQuery = z.object({ phone: z.string().min(10).max(20) });
 
 export const paymentRequestBody = z.object({
-  channel: z.enum(['qr', 'push']),
+  channel: z.enum(['qr', 'push', 'link']),
   phone: z.string().max(20).optional(),
+});
+
+export const bankAccountBody = z.object({
+  alias: z.string().trim().min(1, 'Ponle un alias a la cuenta').max(60),
+  holderName: z.string().trim().min(3, 'Escribe el nombre del titular').max(255),
+  clabe: z.string().trim().min(18).max(24),
+  entity: z.enum(['BUSINESS', 'PERSON']),
+  taxId: z.string().trim().max(13).optional(),
 });
 
 export const simulateBody = z.object({

@@ -1,8 +1,10 @@
+import { canReceiveCodi } from '../../domain/business-account.js';
 import { DomainError } from '../../domain/errors.js';
 import type { PaymentChannel, PaymentRequest } from '../../domain/payment-request.js';
 import { MxPhone } from '../../domain/phone.js';
 import { NotFoundError, TooManyRequestsError } from '../errors.js';
 import type {
+  BusinessAccountRepository,
   Clock,
   CodiCharge,
   EventPublisher,
@@ -24,6 +26,8 @@ export interface RequestPaymentConfig {
   expiresInSeconds: number;
   /** Tope de cobros emitidos por cotización: evita usar el endpoint público para spamear celulares. */
   maxRequestsPerQuote: number;
+  /** Para las URLs de regreso del enlace de pago (Pey exige HTTPS en producción). */
+  publicBaseUrl: string;
 }
 
 /** CoDi limita el concepto a 40 caracteres. */
@@ -40,7 +44,8 @@ export function buildConcept(businessName: string, purpose: 'DEPOSIT' | 'BALANCE
 
 /**
  * Emite el cobro de lo que toca ahora (anticipo o saldo) por el canal que elige el cliente:
- * QR en pantalla o notificación CoDi directa a su app bancaria.
+ * QR en pantalla, notificación CoDi directa a su app bancaria o enlace de pago de Pey.
+ * Si la cuenta CLABE del negocio ya está ACTIVE (ADR 0012), el cobro CoDi va a esa cuenta.
  */
 export class RequestPayment {
   constructor(
@@ -52,6 +57,7 @@ export class RequestPayment {
     private readonly config: RequestPaymentConfig,
     /** Opcional: el modo presentador sigue el recorrido con PaymentRequested. */
     private readonly publisher?: EventPublisher,
+    private readonly accounts?: BusinessAccountRepository,
   ) {}
 
   async execute(input: RequestPaymentInput): Promise<PaymentRequest> {
@@ -74,6 +80,8 @@ export class RequestPayment {
       expiresInSeconds: this.config.expiresInSeconds,
       metadata: { quoteId: quote.id, paymentRequestId: id, purpose },
     };
+    const account = this.accounts?.current() ?? null;
+    if (canReceiveCodi(account)) charge.bankAccountId = account.bankAccountId;
     const base = {
       id,
       quoteId: quote.id,
@@ -90,6 +98,16 @@ export class RequestPayment {
     if (input.channel === 'CODI_QR') {
       const qr = await this.gateway.createQr(charge);
       request = { ...base, providerRef: { codiQrId: qr.codiQrId }, qrString: qr.qrString };
+    } else if (input.channel === 'PAYMENT_LINK') {
+      const back = `${this.config.publicBaseUrl}/c/${quote.id}`;
+      const link = await this.gateway.createPaymentLink({
+        amount,
+        successUrl: `${back}?pago=enviado`,
+        backUrl: back,
+        clientReferenceId: id,
+        metadata: charge.metadata,
+      });
+      request = { ...base, providerRef: { paymentLinkId: link.paymentLinkId }, linkUrl: link.url };
     } else {
       const raw = input.phone ?? quote.customerPhone;
       if (!raw) throw new DomainError('INVALID_PHONE', 'Falta el celular para enviar la notificación CoDi');

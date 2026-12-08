@@ -37,6 +37,7 @@ y, si el cliente dio su celular, gana un sello de cliente frecuente.
 | El banco cobró pero el paso 3 no llega (webhook perdido) | En `/tablero`, **Conciliar ahora**: pregunta a Pey y aplica el pago. El paso 4 dirá «(por conciliación)». Lo hace solo cada 30 s.                           |
 | El banco o la red de la sala no responden                | Plan B: la misma demo en el simulador (`pnpm dev` + `pnpm --filter @arranca/web dev`, botón «Simular pago del banco (demo)»). Dilo: «esto es el simulador». |
 | Alguien del público pulsa «Pagar» en su celular          | No pasa nada grave: cada cobro es por el anticipo de esta cotización y hay un tope de 10 cobros por cotización.                                             |
+| CoDi aún no está activo en la cuenta                     | Cobra con **Pagar con tarjeta u otro método** (enlace de Pey): el recorrido y las métricas son los mismos.                                                  |
 | Se recargó el proyector                                  | Vuelve a abrir `/presentador?cotizacion=<id>`: retoma los pasos que ya ocurrieron.                                                                          |
 
 ## Por qué el número grande dice «menos de 1 s»

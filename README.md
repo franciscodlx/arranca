@@ -22,6 +22,12 @@ Además:
 - **Cliente frecuente:** cada trabajo pagado suma un sello. Al juntar 5, el siguiente trabajo lleva
   10 % de descuento. El sello lo pone el pago confirmado y nunca se otorga dos veces.
   [ADR 0010](docs/adr/0010-lealtad-propia.md)
+- **Cuenta CoDi del negocio:** en `/cuenta` el negocio registra su CLABE en Pey (con el dígito
+  verificador validado). Cuando Banxico la activa, cada cobro CoDi llega directo a esa cuenta.
+  [ADR 0012](docs/adr/0012-cuenta-codi-y-enlace-de-pago.md)
+- **Enlace de pago de Pey:** un tercer botón, «Pagar con tarjeta u otro método», lleva al cliente a
+  la página de pago de Pey y lo regresa a su pantalla. Usa el mismo camino de confirmación e
+  idempotencia que CoDi.
 - **Modo presentador:** `/presentador` proyecta el recorrido, que se marca solo paso a paso, y mide
   **del pago al arranque**, lo cobrado y los cargos repetidos bloqueados. Incluye un QR para que el
   público lo siga desde su celular. Guion de 3 minutos en [`docs/GUION-DEMO.md`](docs/GUION-DEMO.md).
@@ -84,22 +90,25 @@ producción con montos de $1.
 
 ## API
 
-| Método | Ruta                               | Quién             | Qué hace                                                        |
-| ------ | ---------------------------------- | ----------------- | --------------------------------------------------------------- |
-| POST   | `/api/quotes`                      | negocio (Bearer)  | Crea la cotización y devuelve el enlace del cliente.            |
-| POST   | `/api/quotes/draft`                | negocio           | `{ "text": "…" }` → borrador para revisar (Muse o reglas) .     |
-| GET    | `/api/loyalty?phone=`              | negocio           | Tarjeta de sellos del cliente.                                  |
-| GET    | `/api/jobs`                        | negocio           | Trabajos arrancados.                                            |
-| GET    | `/api/metrics`                     | negocio           | Pago → arranque (mediana, p95), cobrado, duplicados bloqueados. |
-| GET    | `/api/board/stream?token=`         | negocio           | SSE del tablero del equipo.                                     |
-| GET    | `/api/quotes/:id`                  | cliente (enlace)  | Vista de la cotización: lo que toca pagar, pagos, cuadrilla.    |
-| POST   | `/api/quotes/:id/payment-requests` | cliente           | `{ "channel": "qr" }` o `{ "channel": "push", "phone": "…" }`.  |
-| GET    | `/api/quotes/:id/stream`           | cliente           | SSE: la pantalla cambia sola cuando llega el pago.              |
-| POST   | `/webhooks/pey`                    | Pey               | Webhook firmado (Standard Webhooks).                            |
-| GET    | `/api/ops/payments`                | negocio           | Últimas entregas del webhook y última conciliación.             |
-| POST   | `/api/ops/reconcile`               | negocio           | Concilia ya: pregunta a Pey por los cobros pendientes.          |
-| POST   | `/dev/pey/simulate`                | solo en simulador | «Paga» un cobro: `{ paymentRequestId, amount?, deliveries? }`.  |
-| GET    | `/healthz`                         | —                 | Estado y modo.                                                  |
+| Método | Ruta                                 | Quién             | Qué hace                                                                                |
+| ------ | ------------------------------------ | ----------------- | --------------------------------------------------------------------------------------- |
+| POST   | `/api/quotes`                        | negocio (Bearer)  | Crea la cotización y devuelve el enlace del cliente.                                    |
+| POST   | `/api/quotes/draft`                  | negocio           | `{ "text": "…" }` → borrador para revisar (Muse o reglas) .                             |
+| GET    | `/api/loyalty?phone=`                | negocio           | Tarjeta de sellos del cliente.                                                          |
+| GET    | `/api/jobs`                          | negocio           | Trabajos arrancados.                                                                    |
+| GET    | `/api/metrics`                       | negocio           | Pago → arranque (mediana, p95), cobrado, duplicados bloqueados.                         |
+| GET    | `/api/settings/bank-account`         | negocio           | Cuenta CLABE del negocio y su estado CoDi en Banxico.                                   |
+| POST   | `/api/settings/bank-account`         | negocio           | Registra la CLABE en Pey (`alias`, `holderName`, `clabe`, `entity`, `taxId?`).          |
+| POST   | `/api/settings/bank-account/refresh` | negocio           | Pregunta a Pey por el estado del alta.                                                  |
+| GET    | `/api/board/stream?token=`           | negocio           | SSE del tablero del equipo.                                                             |
+| GET    | `/api/quotes/:id`                    | cliente (enlace)  | Vista de la cotización: lo que toca pagar, pagos, cuadrilla.                            |
+| POST   | `/api/quotes/:id/payment-requests`   | cliente           | `{ "channel": "qr" }`, `{ "channel": "push", "phone": "…" }` o `{ "channel": "link" }`. |
+| GET    | `/api/quotes/:id/stream`             | cliente           | SSE: la pantalla cambia sola cuando llega el pago.                                      |
+| POST   | `/webhooks/pey`                      | Pey               | Webhook firmado (Standard Webhooks).                                                    |
+| GET    | `/api/ops/payments`                  | negocio           | Últimas entregas del webhook y última conciliación.                                     |
+| POST   | `/api/ops/reconcile`                 | negocio           | Concilia ya: pregunta a Pey por los cobros pendientes.                                  |
+| POST   | `/dev/pey/simulate`                  | solo en simulador | «Paga» un cobro: `{ paymentRequestId, amount?, deliveries? }`.                          |
+| GET    | `/healthz`                           | —                 | Estado y modo.                                                                          |
 
 ## Calidad
 
@@ -118,10 +127,11 @@ pnpm --filter @arranca/api test:coverage
 
 ## Roadmap por iteraciones
 
-| #   | Iteración                       | Contenido                                                                                                                                                                                                                                                                                                | Estado                               |
-| --- | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
-| 1   | Núcleo y cobro verificable      | Dominio (dinero en centavos, máquina de estados), casos de uso, adaptador de Pey (QR, notificación, confirmación), Standard Webhooks, simulador, SQLite, SSE, 59 pruebas. ADR 0001–0005.                                                                                                                 | ✅ hecha                             |
-| 2   | Experiencia accesible y homelab | Web React (negocio, cliente con QR y «cóbrame en mi celular», tablero en vivo), lectura en voz alta, WhatsApp, Playwright + axe (22 E2E), imagen Docker y `deploy/deploy.sh` para nitro-lab. ADR 0006–0007.                                                                                              | ✅ hecha                             |
-| 3   | Dinero real, conciliación y CI  | Conciliación con Pey si el webhook se pierde (`GET /transaction`, `/transaction/codi/qr`), panel «Notificaciones del banco» y «Conciliar ahora», vigencia del cobro visible, `pnpm smoke:live` contra producción, stub de CI en `franciscodlx/ci-projects`. ADR 0008.                                    | ✅ hecha (falta el cargo real de $1) |
-| 4   | IA: cotizar hablando y lealtad  | Dictado por voz (Web Speech, es-MX) → Muse (Meta Model API) con salida JSON Schema (`response_format`) arma el borrador, que el negocio revisa. Respaldo por reglas sin red. Tarjeta de sellos por celular: un sello por trabajo pagado y descuento en el siguiente. ADR 0009–0010.                      | ✅ hecha                             |
-| 5   | Pulido de demo                  | Modo presentador (`/presentador`): recorrido que se marca solo, QR para el público y Screen Wake Lock. Métricas desde los datos guardados: pago → arranque (con la precisión de segundos de Pey), cotización → arranque, cobrado y cargos repetidos bloqueados. Guion de 3 minutos con plan B. ADR 0011. | ✅ hecha                             |
+| #   | Iteración                       | Contenido                                                                                                                                                                                                                                                                                                           | Estado                               |
+| --- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| 1   | Núcleo y cobro verificable      | Dominio (dinero en centavos, máquina de estados), casos de uso, adaptador de Pey (QR, notificación, confirmación), Standard Webhooks, simulador, SQLite, SSE, 59 pruebas. ADR 0001–0005.                                                                                                                            | ✅ hecha                             |
+| 2   | Experiencia accesible y homelab | Web React (negocio, cliente con QR y «cóbrame en mi celular», tablero en vivo), lectura en voz alta, WhatsApp, Playwright + axe (22 E2E), imagen Docker y `deploy/deploy.sh` para nitro-lab. ADR 0006–0007.                                                                                                         | ✅ hecha                             |
+| 3   | Dinero real, conciliación y CI  | Conciliación con Pey si el webhook se pierde (`GET /transaction`, `/transaction/codi/qr`), panel «Notificaciones del banco» y «Conciliar ahora», vigencia del cobro visible, `pnpm smoke:live` contra producción, stub de CI en `franciscodlx/ci-projects`. ADR 0008.                                               | ✅ hecha (falta el cargo real de $1) |
+| 4   | IA: cotizar hablando y lealtad  | Dictado por voz (Web Speech, es-MX) → Muse (Meta Model API) con salida JSON Schema (`response_format`) arma el borrador, que el negocio revisa. Respaldo por reglas sin red. Tarjeta de sellos por celular: un sello por trabajo pagado y descuento en el siguiente. ADR 0009–0010.                                 | ✅ hecha                             |
+| 5   | Pulido de demo                  | Modo presentador (`/presentador`): recorrido que se marca solo, QR para el público y Screen Wake Lock. Métricas desde los datos guardados: pago → arranque (con la precisión de segundos de Pey), cotización → arranque, cobrado y cargos repetidos bloqueados. Guion de 3 minutos con plan B. ADR 0011.            | ✅ hecha                             |
+| 6   | Cuenta CoDi y enlace de pago    | Registro de la CLABE del negocio en Pey (`POST /bank-account`, dígito verificador, CLABE enmascarada) y su activación por `bank.account.updated`; los cobros CoDi usan su `bankAccountId`. Enlace de pago de Pey como tercer canal (`payment_link.status_updated`, conciliación con `GET /payment-link`). ADR 0012. | ✅ hecha                             |

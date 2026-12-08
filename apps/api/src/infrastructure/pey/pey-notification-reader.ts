@@ -19,6 +19,36 @@ const codiPayment = z.object({
     .optional(),
 });
 
+/** docs.pey.mx/docs/webhooks/payment-link/status-update */
+const linkStatus = z.object({
+  type: z.literal('payment_link.status_updated'),
+  paymentLinkId: z.string().min(1),
+  status: z.string(),
+  clientReferenceId: z.string().optional(),
+  transactions: z
+    .array(
+      z.object({
+        transactionId: z.string().min(1),
+        datePaid: z.number().int().positive(),
+        amount: z.number().positive(),
+        // base = lo que recibe el negocio; amount incluye propina y comisión.
+        amountBreakdown: z.object({ base: z.number().positive() }).loose().optional(),
+        metadata: z
+          .object({ externalMetadata: z.record(z.string(), z.unknown()).optional() })
+          .loose()
+          .optional(),
+      }),
+    )
+    .default([]),
+});
+
+/** docs.pey.mx/docs/webhooks/bank-account/updated (solo se envía al pasar a ACTIVE). */
+const bankAccountUpdated = z.object({
+  type: z.literal('bank.account.updated'),
+  bankAccountId: z.string().min(1),
+  codiStatus: z.string(),
+});
+
 const anyEvent = z.object({ type: z.string() }).loose();
 
 function stringify(record: Record<string, unknown> | undefined): Record<string, string> {
@@ -47,11 +77,15 @@ export class PeyNotificationReader implements NotificationReader {
     const envelope = anyEvent.safeParse(json);
     if (!envelope.success) throw new MalformedNotificationError('falta el campo type');
 
-    if (
-      envelope.data.type !== 'codi.qr.payment_received' &&
-      envelope.data.type !== 'codi.pn.payment_received'
-    ) {
-      return { kind: 'other', deliveryId, eventType: envelope.data.type };
+    const type = envelope.data.type;
+    if (type === 'payment_link.status_updated') return this.link(json, deliveryId);
+    if (type === 'bank.account.updated') {
+      const e = this.parse(bankAccountUpdated, json);
+      if (e.codiStatus !== 'ACTIVE') return { kind: 'other', deliveryId, eventType: type };
+      return { kind: 'bank_account_active', deliveryId, eventType: type, bankAccountId: e.bankAccountId };
+    }
+    if (type !== 'codi.qr.payment_received' && type !== 'codi.pn.payment_received') {
+      return { kind: 'other', deliveryId, eventType: type };
     }
     const parsed = codiPayment.safeParse(json);
     if (!parsed.success) throw new MalformedNotificationError(parsed.error.issues[0]?.message ?? 'contrato');
@@ -67,5 +101,30 @@ export class PeyNotificationReader implements NotificationReader {
       paidAt: new Date(e.datePaid * 1000),
       externalMetadata: stringify(e.metadata?.externalMetadata),
     };
+  }
+
+  /** Solo nos interesan las transacciones liquidadas; PROCESSING sin transacciones se ignora. */
+  private link(json: unknown, deliveryId: string): VerifiedNotification {
+    const e = this.parse(linkStatus, json);
+    if (e.transactions.length === 0) return { kind: 'other', deliveryId, eventType: e.type };
+    return {
+      kind: 'payment_link_paid',
+      deliveryId,
+      eventType: e.type,
+      paymentLinkId: e.paymentLinkId,
+      ...(e.clientReferenceId ? { clientReferenceId: e.clientReferenceId } : {}),
+      transactions: e.transactions.map((t) => ({
+        transactionId: t.transactionId,
+        amount: Money.fromPesos(t.amountBreakdown?.base ?? t.amount),
+        paidAt: new Date(t.datePaid * 1000),
+        externalMetadata: stringify(t.metadata?.externalMetadata),
+      })),
+    };
+  }
+
+  private parse<T>(schema: z.ZodType<T>, json: unknown): T {
+    const parsed = schema.safeParse(json);
+    if (!parsed.success) throw new MalformedNotificationError(parsed.error.issues[0]?.message ?? 'contrato');
+    return parsed.data;
   }
 }

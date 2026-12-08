@@ -15,4 +15,6 @@ export type DomainErrorCode =
   | 'INVALID_QUOTE'
   | 'NOTHING_TO_CHARGE'
   | 'QUOTE_NOT_PAYABLE'
-  | 'NO_REWARD_AVAILABLE';
+  | 'NO_REWARD_AVAILABLE'
+  | 'INVALID_CLABE'
+  | 'INVALID_TAX_ID';

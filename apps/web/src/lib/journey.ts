@@ -6,7 +6,7 @@ export type BoardEvent =
   | {
       type: 'PaymentRequested';
       quoteId: string;
-      channel: 'CODI_QR' | 'CODI_PUSH';
+      channel: 'CODI_QR' | 'CODI_PUSH' | 'PAYMENT_LINK';
       purpose: 'DEPOSIT' | 'BALANCE';
       amountCents: number;
       occurredAt: string;
@@ -21,6 +21,7 @@ export type BoardEvent =
       occurredAt: string;
     }
   | { type: 'WorkStarted' | 'QuoteFullyPaid'; quoteId: string; occurredAt: string }
+  | { type: 'CodiAccountActivated'; quoteId: null; bankAccountId: string; occurredAt: string }
   | {
       type: 'LoyaltyStampEarned';
       quoteId: string;
@@ -66,7 +67,7 @@ export function pinnedJourney(q: {
   payments: { amount: number; paidAt: string }[];
   job: { crew: string; dispatchedAt: string } | null;
   activeRequest: {
-    channel: 'CODI_QR' | 'CODI_PUSH';
+    channel: 'CODI_QR' | 'CODI_PUSH' | 'PAYMENT_LINK';
     purpose: 'DEPOSIT' | 'BALANCE';
     amount: number;
     createdAt: string;
@@ -78,7 +79,7 @@ export function pinnedJourney(q: {
   if (active?.purpose === 'DEPOSIT') {
     steps.charge = {
       at: active.createdAt,
-      detail: `${active.channel === 'CODI_QR' ? 'QR en pantalla' : 'Notificación al celular'} por ${formatMoney(active.amount)}`,
+      detail: `${channelLabel(active.channel)} por ${formatMoney(active.amount)}`,
     };
   } else if (first) {
     steps.charge = { at: first.paidAt, detail: 'Cobro CoDi enviado', approx: true };
@@ -86,6 +87,12 @@ export function pinnedJourney(q: {
   if (first) steps.paid = { at: first.paidAt, detail: `${formatMoney(first.amount)} recibidos por CoDi` };
   if (q.job) steps.started = { at: q.job.dispatchedAt, detail: `${q.job.crew} activada` };
   return { quoteId: q.id, title: q.title, pinned: true, steps };
+}
+
+export function channelLabel(channel: 'CODI_QR' | 'CODI_PUSH' | 'PAYMENT_LINK'): string {
+  if (channel === 'CODI_QR') return 'QR en pantalla';
+  if (channel === 'CODI_PUSH') return 'Notificación al celular';
+  return 'Enlace de pago de Pey';
 }
 
 function step(e: BoardEvent): { id: StepId; detail: string } | null {
@@ -96,10 +103,13 @@ function step(e: BoardEvent): { id: StepId; detail: string } | null {
       if (e.purpose !== 'DEPOSIT') return null;
       return {
         id: 'charge',
-        detail: `${e.channel === 'CODI_QR' ? 'QR en pantalla' : 'Notificación al celular'} por ${formatMoney(e.amountCents / 100)}`,
+        detail: `${channelLabel(e.channel)} por ${formatMoney(e.amountCents / 100)}`,
       };
     case 'PaymentReceived':
-      return { id: 'paid', detail: `${formatMoney(e.amountCents / 100)} recibidos por CoDi` };
+      return {
+        id: 'paid',
+        detail: `${formatMoney(e.amountCents / 100)} recibidos ${e.channel === 'PAYMENT_LINK' ? 'con el enlace de Pey' : 'por CoDi'}`,
+      };
     case 'JobDispatched':
       return {
         id: 'started',
@@ -115,6 +125,7 @@ function step(e: BoardEvent): { id: StepId; detail: string } | null {
     case 'QuoteFullyPaid':
       return { id: 'loyalty', detail: 'Cotización liquidada' };
     case 'WorkStarted':
+    case 'CodiAccountActivated':
       return null;
   }
 }

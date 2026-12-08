@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { Clock, PaymentGateway } from '../../src/application/ports.js';
 import { loadConfig } from '../../src/main/config.js';
 import { buildContainer } from '../../src/main/container.js';
+import { unusedGateway } from '../support/gateway-stub.js';
 
 const ADMIN = 'token-de-prueba-arranca-123';
 const auth = { Authorization: `Bearer ${ADMIN}` };
@@ -126,6 +127,7 @@ describe('Conciliación: el webhook se perdió, pero el trabajo arranca igual (u
 
   it('cuenta los fallos de Pey sin detener la corrida', async () => {
     const failing: PaymentGateway = {
+      ...unusedGateway,
       createQr: () => Promise.resolve({ codiQrId: 'IDC-X', qrString: 'qr' }),
       sendPushNotification: () => Promise.resolve({ transactionId: 'TX-PN', codiId: '1'.repeat(20) }),
       getTransaction: () => Promise.reject(new Error('Pey 503')),

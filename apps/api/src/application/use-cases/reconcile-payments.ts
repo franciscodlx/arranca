@@ -73,6 +73,11 @@ export class ReconcilePayments {
       const tx = await gateway.getTransaction(request.providerRef.transactionId);
       return tx?.status === 'PAID' ? [tx] : [];
     }
+    if (request.channel === 'PAYMENT_LINK' && request.providerRef.paymentLinkId) {
+      return (await gateway.listPaymentLinkTransactions(request.providerRef.paymentLinkId)).filter(
+        (t) => t.status === 'PAID',
+      );
+    }
     return [];
   }
 

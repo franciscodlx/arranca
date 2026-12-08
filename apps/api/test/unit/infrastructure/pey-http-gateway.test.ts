@@ -118,4 +118,84 @@ describe('PeyHttpGateway · conciliación', () => {
     const { gateway } = gatewayWith(404, { error: { message: 'no', type: 'NOT_FOUND' } });
     await expect(gateway.listQrTransactions('IDC')).resolves.toEqual([]);
   });
+
+  it('manda bankAccountId solo cuando el cobro lo trae (cuenta del negocio ACTIVE)', async () => {
+    const { fetchImpl, gateway } = gatewayWith(201, { id: 'IDC2', qrString: 'qr' });
+    await gateway.createQr({ ...charge, bankAccountId: 'BA1' });
+    expect(sentRequest(fetchImpl).body).toMatchObject({ bankAccountId: 'BA1' });
+  });
+
+  it('crea el enlace de pago sin propina ni pagos parciales', async () => {
+    const { fetchImpl, gateway } = gatewayWith(201, {
+      id: 'PL1',
+      url: 'https://app.pey.mx/payment-link/PL1',
+    });
+    await expect(
+      gateway.createPaymentLink({
+        amount: Money.fromPesos(800),
+        successUrl: 'https://arranca.test/c/q1?pago=enviado',
+        backUrl: 'https://arranca.test/c/q1',
+        clientReferenceId: 'pr-1',
+        metadata: { quoteId: 'q1' },
+      }),
+    ).resolves.toEqual({ paymentLinkId: 'PL1', url: 'https://app.pey.mx/payment-link/PL1' });
+    const { url, body } = sentRequest(fetchImpl);
+    expect(url).toBe('https://api.test/payment-link/create');
+    expect(body).toEqual({
+      amount: 800,
+      successUrl: 'https://arranca.test/c/q1?pago=enviado',
+      backUrl: 'https://arranca.test/c/q1',
+      clientReferenceId: 'pr-1',
+      metadata: { quoteId: 'q1' },
+      hasTip: false,
+      isMultiplePayments: false,
+    });
+  });
+
+  it('lista las transacciones pagadas de un enlace con su monto base', async () => {
+    const { gateway } = gatewayWith(200, {
+      id: 'PL1',
+      status: 'PAID',
+      amount: 800,
+      transactions: [
+        {
+          transactionId: 'TX9',
+          paymentMethod: 'CARD',
+          datePaid: 1765000000,
+          amount: 830,
+          amountBreakdown: { base: 800, tip: 0, fee: 30 },
+          metadata: { externalMetadata: { quoteId: 'q1' } },
+        },
+      ],
+    });
+    const [tx] = await gateway.listPaymentLinkTransactions('PL1');
+    expect(tx).toMatchObject({ id: 'TX9', status: 'PAID', externalMetadata: { quoteId: 'q1' } });
+    expect(tx?.amount.cents).toBe(80_000);
+  });
+
+  it('registra la cuenta CLABE del negocio y consulta su alta en Banxico', async () => {
+    const created = gatewayWith(201, { id: 'BA1', codiStatus: 'PENDING' });
+    await expect(
+      created.gateway.registerBankAccount({
+        alias: 'BBVA',
+        holderName: 'Taller Arranca',
+        clabe: '012180001234567899',
+        entity: 'BUSINESS',
+      }),
+    ).resolves.toEqual({ id: 'BA1', codiStatus: 'PENDING' });
+    expect(sentRequest(created.fetchImpl).body).toEqual({
+      alias: 'BBVA',
+      name: 'Taller Arranca',
+      clabe: '012180001234567899',
+      entity: 'BUSINESS',
+    });
+
+    const failed = gatewayWith(200, { id: 'BA1', codiStatus: 'ERROR', errorMessage: 'CLABE sin CoDi' });
+    await expect(failed.gateway.getBankAccount('BA1')).resolves.toEqual({
+      id: 'BA1',
+      codiStatus: 'ERROR',
+      errorMessage: 'CLABE sin CoDi',
+    });
+    await expect(gatewayWith(404, {}).gateway.getBankAccount('nope')).resolves.toBeNull();
+  });
 });

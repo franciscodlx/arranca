@@ -2,6 +2,7 @@ import express, { type Express, type Request } from 'express';
 import helmet from 'helmet';
 import type { EventStream } from '../../application/ports.js';
 import type { CreateQuote } from '../../application/use-cases/create-quote.js';
+import type { ManageBusinessAccount } from '../../application/use-cases/business-account.js';
 import type { DemoMetrics } from '../../application/use-cases/demo-metrics.js';
 import type { DraftQuote } from '../../application/use-cases/draft-quote.js';
 import type { GetLoyaltySummary } from '../../application/use-cases/loyalty-summary.js';
@@ -15,6 +16,7 @@ import { requireAdmin } from './auth.js';
 import { errorHandler } from './errors.js';
 import type { Logger } from './logger.js';
 import {
+  bankAccountBody,
   createQuoteBody,
   draftQuoteBody,
   loyaltyQuery,
@@ -39,6 +41,7 @@ export interface HttpDeps {
   diagnostics: GetPaymentDiagnostics;
   getQuoteView: GetQuoteView;
   listJobs: ListJobs;
+  businessAccount: ManageBusinessAccount;
   metrics: { execute(): DemoMetrics };
   events: EventStream;
   adminToken: string;
@@ -47,6 +50,12 @@ export interface HttpDeps {
   logger: Logger;
   /** Solo en PEY_MODE=simulator. */
   simulate?: SimulatePayment;
+  /** Solo en simulador: la «página de Pey» del enlace y el alta simulada de la cuenta. */
+  simulatorPages?: {
+    link(paymentLinkId: string): { successUrl: string; backUrl: string; amount: number } | null;
+    activateBankAccount(id: string): Promise<{ statuses: number[] }>;
+    paymentRequestIdForLink(paymentLinkId: string): string | null;
+  };
   /** Directorio de la web compilada (iteración 2). */
   staticDir?: string;
 }
@@ -122,6 +131,27 @@ export function createHttpApp(deps: HttpDeps): Express {
     res.json({ jobs: deps.listJobs.execute() });
   });
 
+  // ── Cuenta CLABE del negocio en Pey (ADR 0012) ──
+  app.get('/api/settings/bank-account', admin, (_req, res) => {
+    res.json({ account: deps.businessAccount.current() });
+  });
+
+  app.post('/api/settings/bank-account', admin, async (req, res) => {
+    const body = bankAccountBody.parse(req.body);
+    const account = await deps.businessAccount.register({
+      alias: body.alias,
+      holderName: body.holderName,
+      clabe: body.clabe,
+      entity: body.entity,
+      ...(body.taxId ? { taxId: body.taxId } : {}),
+    });
+    res.status(201).json({ account });
+  });
+
+  app.post('/api/settings/bank-account/refresh', admin, async (_req, res) => {
+    res.json({ account: await deps.businessAccount.refresh() });
+  });
+
   // Modo presentador: métricas del recorrido (pago → arranque, cobrado, duplicados bloqueados).
   app.get('/api/metrics', admin, (_req, res) => {
     res.json(deps.metrics.execute());
@@ -155,7 +185,7 @@ export function createHttpApp(deps: HttpDeps): Express {
     const body = paymentRequestBody.parse(req.body);
     const request = await deps.requestPayment.execute({
       quoteId: req.params.id,
-      channel: body.channel === 'qr' ? 'CODI_QR' : 'CODI_PUSH',
+      channel: body.channel === 'qr' ? 'CODI_QR' : body.channel === 'link' ? 'PAYMENT_LINK' : 'CODI_PUSH',
       ...(body.phone ? { phone: body.phone } : {}),
     });
     res.status(201).json(toPaymentRequestView(request));
@@ -182,6 +212,31 @@ export function createHttpApp(deps: HttpDeps): Express {
       res.json(await simulate(body));
     });
   }
+  const pages = deps.simulatorPages;
+  if (simulate && pages) {
+    app.post('/dev/pey/bank-account/:id/activate', async (req, res) => {
+      res.json(await pages.activateBankAccount(req.params.id));
+    });
+    // Página de pago simulada del enlace: lo que en producción sería app.pey.mx/payment-link/…
+    app.get('/dev/pey/enlace/:id', (req, res) => {
+      const link = pages.link(req.params.id);
+      if (!link) {
+        res.status(404).type('text/plain').send('Enlace desconocido');
+        return;
+      }
+      res.type('html').send(simulatedLinkPage(req.params.id, link.amount, link.backUrl));
+    });
+    app.post('/dev/pey/enlace/:id/pagar', async (req, res) => {
+      const link = pages.link(req.params.id);
+      const paymentRequestId = pages.paymentRequestIdForLink(req.params.id);
+      if (!link || !paymentRequestId) {
+        res.status(404).type('text/plain').send('Enlace desconocido');
+        return;
+      }
+      await simulate({ paymentRequestId });
+      res.redirect(303, link.successUrl);
+    });
+  }
 
   if (deps.staticDir) {
     const dir = deps.staticDir;
@@ -205,4 +260,40 @@ export function createHttpApp(deps: HttpDeps): Express {
 
   app.use(errorHandler(deps.logger));
   return app;
+}
+
+const money = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' });
+
+/** HTML mínimo (sin scripts: la CSP los bloquearía) de la página de pago simulada. */
+function simulatedLinkPage(id: string, amount: number, backUrl: string): string {
+  const safeId = encodeURIComponent(id);
+  const back = backUrl.replace(/[&<>"']/g, (c) => `&#${String(c.charCodeAt(0))};`);
+  return `<!doctype html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Enlace de pago (simulado) · Pey</title>
+<style>
+body{font:1.0625rem/1.5 system-ui,sans-serif;margin:0;display:grid;place-items:center;min-height:100dvh;padding:1rem}
+main{max-inline-size:26rem;border:2px dashed currentColor;border-radius:1rem;padding:1.5rem}
+button,a{font:inherit;font-weight:700;display:block;text-align:center;padding:.8rem 1rem;border-radius:.75rem;min-block-size:48px;box-sizing:border-box}
+button{inline-size:100%;background:#0b5d3b;color:#fff;border:0;cursor:pointer}
+button:focus-visible,a:focus-visible{outline:3px solid #0b5d3b;outline-offset:3px}
+a{color:inherit;margin-top:.75rem}
+</style>
+</head>
+<body>
+<main>
+<h1>Enlace de pago simulado</h1>
+<p>En producción aquí estaría la página de Pey para pagar con tarjeta o CoDi. No se mueve dinero.</p>
+<p><strong>Total: ${money.format(amount)}</strong></p>
+<form method="post" action="/dev/pey/enlace/${safeId}/pagar">
+<button type="submit">Pagar ${money.format(amount)} (simulado)</button>
+</form>
+<a href="${back}">Volver sin pagar</a>
+</main>
+</body>
+</html>`;
 }

@@ -11,10 +11,12 @@ import { ReconcilePayments } from '../application/use-cases/reconcile-payments.j
 import { ListJobs } from '../application/use-cases/list-jobs.js';
 import { GetQuoteView } from '../application/use-cases/quote-view.js';
 import { GetDemoMetrics } from '../application/use-cases/demo-metrics.js';
+import { ManageBusinessAccount } from '../application/use-cases/business-account.js';
 import { RequestPayment } from '../application/use-cases/request-payment.js';
 import { InMemoryEventBus } from '../infrastructure/events/in-memory-event-bus.js';
 import {
   openDatabase,
+  SqliteBusinessAccountRepository,
   SqliteJobRepository,
   SqliteLoyaltyRepository,
   SqlitePaymentLedger,
@@ -81,6 +83,13 @@ export function buildContainer(config: AppConfig, logger: Logger, overrides: Con
     new PeyHttpGateway({ baseUrl: config.peyBaseUrl, apiKey: config.peyApiKey });
 
   const uow = new SqliteUnitOfWork(db);
+  const accountsRepo = new SqliteBusinessAccountRepository(db);
+  const businessAccount = new ManageBusinessAccount({
+    accounts: accountsRepo,
+    gateway,
+    publisher: bus,
+    clock,
+  });
   const inbox = new SqliteWebhookInbox(db);
   const ledger = new SqlitePaymentLedger(db);
   const applier = new PaymentApplier({
@@ -103,6 +112,7 @@ export function buildContainer(config: AppConfig, logger: Logger, overrides: Con
     publisher: bus,
     applier,
     confirmWithProvider: config.confirmTransactions,
+    accounts: businessAccount,
   });
   const diagnostics = new GetPaymentDiagnostics(inbox);
   const reconcile = new ReconcilePayments({
@@ -134,7 +144,10 @@ export function buildContainer(config: AppConfig, logger: Logger, overrides: Con
   const simulate: SimulatePayment | undefined = simulator
     ? async ({ paymentRequestId, amount, deliveries }) => {
         const request = requests.findById(paymentRequestId);
-        const ref = request?.providerRef.codiQrId ?? request?.providerRef.transactionId;
+        const ref =
+          request?.providerRef.codiQrId ??
+          request?.providerRef.transactionId ??
+          request?.providerRef.paymentLinkId;
         if (!ref) throw new Error('Solicitud de pago desconocida');
         return simulator.pay({
           ref,
@@ -158,9 +171,12 @@ export function buildContainer(config: AppConfig, logger: Logger, overrides: Con
         businessName: config.businessName,
         expiresInSeconds: config.paymentExpirationSeconds,
         maxRequestsPerQuote: config.maxRequestsPerQuote,
+        publicBaseUrl: config.publicBaseUrl,
       },
       bus,
+      accountsRepo,
     ),
+    businessAccount,
     handleNotification,
     reconcile: runReconcile,
     diagnostics,
@@ -173,6 +189,20 @@ export function buildContainer(config: AppConfig, logger: Logger, overrides: Con
     businessName: config.businessName,
     logger,
     ...(simulate ? { simulate } : {}),
+    ...(simulator
+      ? {
+          simulatorPages: {
+            link: (id: string) => {
+              const link = simulator.link(id);
+              return link
+                ? { successUrl: link.successUrl, backUrl: link.backUrl, amount: link.amount.toPesos() }
+                : null;
+            },
+            activateBankAccount: (id: string) => simulator.activateBankAccount(id),
+            paymentRequestIdForLink: (id: string) => requests.findByPaymentLinkId(id)?.id ?? null,
+          },
+        }
+      : {}),
     ...(config.webDist ? { staticDir: config.webDist } : {}),
   });
 

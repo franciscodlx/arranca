@@ -3,6 +3,7 @@ import { api, type ServerInfo } from './api';
 import { Layout } from './components/Layout';
 import { matchRoute, usePath } from './lib/router';
 import { ServerInfoContext } from './lib/server-info';
+import { Account } from './pages/Account';
 import { Board } from './pages/Board';
 import { Business } from './pages/Business';
 import { Customer } from './pages/Customer';
@@ -31,6 +32,8 @@ function screen(route: ReturnType<typeof matchRoute>, info: ServerInfo | null) {
       return <Board />;
     case 'presenter':
       return <Presenter />;
+    case 'account':
+      return <Account />;
     case 'customer':
       return <Customer id={route.id} info={info} />;
     case 'notFound':

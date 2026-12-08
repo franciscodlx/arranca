@@ -192,6 +192,8 @@ export function Customer({ id, info }: { id: string; info: ServerInfo | null }) 
 function PaySection({ quote, simulator }: { quote: QuoteView; simulator: boolean }) {
   const [request, setRequest] = useState<PaymentRequestView | null>(quote.activeRequest);
   const [mode, setMode] = useState<'qr' | 'push' | null>(null);
+  // De regreso de la página de Pey (`?pago=enviado`): el pago se confirma por webhook.
+  const [returned] = useState(() => new URLSearchParams(window.location.search).get('pago') === 'enviado');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const label = quote.due.purpose === 'DEPOSIT' ? 'anticipo' : 'saldo';
@@ -200,12 +202,17 @@ function PaySection({ quote, simulator }: { quote: QuoteView; simulator: boolean
     announce('El cobro venció. Genera uno nuevo para pagar.');
   }, []);
 
-  const charge = async (channel: 'qr' | 'push', phone?: string) => {
+  const charge = async (channel: 'qr' | 'push' | 'link', phone?: string) => {
     setBusy(true);
     setError(null);
     try {
       const r = await api.requestPayment(quote.id, channel, phone);
       setRequest(r);
+      if (channel === 'link' && r.linkUrl) {
+        announce('Te llevamos a la página de pago de Pey.');
+        window.location.assign(r.linkUrl);
+        return;
+      }
       announce(
         channel === 'qr'
           ? `Código QR CoDi listo por ${formatMoney(r.amount)}. Escanéalo desde tu app del banco.`
@@ -233,9 +240,19 @@ function PaySection({ quote, simulator }: { quote: QuoteView; simulator: boolean
         Con CoDi el dinero llega al momento, sin comisiones para ti y desde tu app del banco.
       </p>
 
+      {returned && (
+        <p className="lead" data-testid="returned-from-link">
+          Recibimos tu regreso de la página de pago. En cuanto el banco confirme, esta pantalla cambia sola.
+        </p>
+      )}
       {request ? (
         <div className="request" data-testid="active-request">
-          {request.channel === 'CODI_QR' && request.qrString ? (
+          {request.channel === 'PAYMENT_LINK' ? (
+            <p className="big">
+              💳 Paga {formatMoney(request.amount)} en la página segura de Pey.{' '}
+              {request.linkUrl && <a href={request.linkUrl}>Ir a la página de pago</a>}
+            </p>
+          ) : request.channel === 'CODI_QR' && request.qrString ? (
             <>
               <Qr
                 value={request.qrString}
@@ -288,6 +305,9 @@ function PaySection({ quote, simulator }: { quote: QuoteView; simulator: boolean
               }}
             >
               Cóbrame en mi celular
+            </button>
+            <button type="button" disabled={busy} onClick={() => void charge('link')}>
+              Pagar con tarjeta u otro método
             </button>
           </div>
           {mode === 'push' && (

@@ -1,3 +1,5 @@
+import type { BusinessAccount, CodiStatus } from '../domain/business-account.js';
+import type { AccountEntity } from '../domain/clabe.js';
 import type { DomainEvent } from '../domain/events.js';
 import type { Job } from '../domain/job.js';
 import type { Money } from '../domain/money.js';
@@ -18,6 +20,7 @@ export interface PaymentRequestRepository {
   findById(id: string): PaymentRequest | null;
   findByCodiQrId(codiQrId: string): PaymentRequest | null;
   findByProviderTransactionId(transactionId: string): PaymentRequest | null;
+  findByPaymentLinkId(paymentLinkId: string): PaymentRequest | null;
   listByQuote(quoteId: string): PaymentRequest[];
   /** Cobros sin pagar cuya vigencia (más un margen) aún no vence: candidatos a conciliar. */
   listPendingSince(cutoff: Date): PaymentRequest[];
@@ -67,6 +70,12 @@ export interface LoyaltyRepository {
   save(card: LoyaltyCard): void;
 }
 
+/** La cuenta CLABE del negocio (una sola por instalación). */
+export interface BusinessAccountRepository {
+  current(): BusinessAccount | null;
+  save(account: BusinessAccount): void;
+}
+
 export interface UnitOfWork {
   run<T>(work: () => T): T;
 }
@@ -80,6 +89,31 @@ export interface CodiCharge {
   expiresInSeconds: number;
   /** Se devuelve en el webhook como metadata.externalMetadata. */
   metadata: Record<string, string>;
+  /** Cuenta del negocio que recibe el cobro (solo CoDi, solo si está ACTIVE). */
+  bankAccountId?: string;
+}
+
+export interface PaymentLinkRequest {
+  amount: Money;
+  /** HTTPS: a dónde vuelve el cliente al pagar o al cancelar. */
+  successUrl: string;
+  backUrl: string;
+  clientReferenceId: string;
+  metadata: Record<string, string>;
+}
+
+export interface BankAccountRegistration {
+  alias: string;
+  holderName: string;
+  clabe: string;
+  entity: AccountEntity;
+  taxId?: string;
+}
+
+export interface BankAccountStatus {
+  id: string;
+  codiStatus: CodiStatus;
+  errorMessage?: string;
 }
 
 export interface ConfirmedTransaction {
@@ -100,6 +134,13 @@ export interface PaymentGateway {
   getTransaction(transactionId: string): Promise<ConfirmedTransaction | null>;
   /** Pagos más recientes de un QR (primera página de GET /transaction/codi/qr/{IDC}). */
   listQrTransactions(codiQrId: string): Promise<ConfirmedTransaction[]>;
+  /** Enlace de pago de Pey (tarjeta o CoDi, según lo que tenga habilitado la cuenta). */
+  createPaymentLink(link: PaymentLinkRequest): Promise<{ paymentLinkId: string; url: string }>;
+  /** Transacciones pagadas de un enlace (GET /payment-link/{id}). */
+  listPaymentLinkTransactions(paymentLinkId: string): Promise<ConfirmedTransaction[]>;
+  registerBankAccount(account: BankAccountRegistration): Promise<BankAccountStatus>;
+  /** null si Pey no la conoce (404). */
+  getBankAccount(id: string): Promise<BankAccountStatus | null>;
 }
 
 /** Notificación del proveedor ya autenticada (firma válida) y traducida al lenguaje de la app. */
@@ -114,6 +155,27 @@ export type VerifiedNotification =
       amount: Money;
       paidAt: Date;
       externalMetadata: Record<string, string>;
+    }
+  | {
+      /** payment_link.status_updated: un enlace puede traer varias transacciones liquidadas. */
+      kind: 'payment_link_paid';
+      deliveryId: string;
+      eventType: string;
+      paymentLinkId: string;
+      clientReferenceId?: string;
+      transactions: {
+        transactionId: string;
+        amount: Money;
+        paidAt: Date;
+        externalMetadata: Record<string, string>;
+      }[];
+    }
+  | {
+      /** bank.account.updated: Pey solo lo manda cuando la cuenta pasa a ACTIVE. */
+      kind: 'bank_account_active';
+      deliveryId: string;
+      eventType: string;
+      bankAccountId: string;
     }
   | { kind: 'other'; deliveryId: string; eventType: string };
 

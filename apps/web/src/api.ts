@@ -1,7 +1,7 @@
 /** Cliente HTTP de la API de Arranca. Las páginas solo hablan con el servidor a través de aquí. */
 
 export type QuoteStatus = 'AWAITING_DEPOSIT' | 'IN_PROGRESS' | 'PAID_IN_FULL';
-export type Channel = 'CODI_QR' | 'CODI_PUSH';
+export type Channel = 'CODI_QR' | 'CODI_PUSH' | 'PAYMENT_LINK';
 
 export interface PaymentRequestView {
   id: string;
@@ -11,6 +11,8 @@ export interface PaymentRequestView {
   status: 'PENDING' | 'PAID';
   qrString: string | null;
   phoneMasked: string | null;
+  /** Página de pago de Pey (solo enlace). */
+  linkUrl: string | null;
   createdAt: string;
   expiresAt: string;
 }
@@ -85,6 +87,27 @@ export interface DemoMetrics {
   collectedCents: number;
   duplicatesBlocked: number;
   generatedAt: string;
+}
+
+export type CodiStatus = 'PENDING' | 'PROCESSING' | 'ACTIVE' | 'ERROR';
+
+export interface BusinessAccountView {
+  bankAccountId: string;
+  alias: string;
+  clabeMasked: string;
+  bankName: string | null;
+  entity: 'BUSINESS' | 'PERSON';
+  codiStatus: CodiStatus;
+  errorMessage: string | null;
+  updatedAt: string;
+}
+
+export interface BankAccountInput {
+  alias: string;
+  holderName: string;
+  clabe: string;
+  entity: 'BUSINESS' | 'PERSON';
+  taxId?: string;
 }
 
 export interface NewQuoteInput {
@@ -166,6 +189,19 @@ export const api = {
     request<LoyaltyView>(`/api/loyalty?phone=${encodeURIComponent(phone)}`, { admin: true }),
   jobs: () => request<{ jobs: JobView[] }>('/api/jobs', { admin: true }),
   metrics: () => request<DemoMetrics>('/api/metrics', { admin: true }),
+  bankAccount: () =>
+    request<{ account: BusinessAccountView | null }>('/api/settings/bank-account', { admin: true }),
+  registerBankAccount: (input: BankAccountInput) =>
+    request<{ account: BusinessAccountView }>('/api/settings/bank-account', {
+      method: 'POST',
+      admin: true,
+      body: input,
+    }),
+  refreshBankAccount: () =>
+    request<{ account: BusinessAccountView }>('/api/settings/bank-account/refresh', {
+      method: 'POST',
+      admin: true,
+    }),
   paymentDiagnostics: () => request<PaymentDiagnostics>('/api/ops/payments', { admin: true }),
   reconcile: () =>
     request<{ checked: number; applied: number; failed: number }>('/api/ops/reconcile', {
@@ -173,7 +209,7 @@ export const api = {
       admin: true,
     }),
   quote: (id: string) => request<QuoteView>(`/api/quotes/${encodeURIComponent(id)}`),
-  requestPayment: (id: string, channel: 'qr' | 'push', phone?: string) =>
+  requestPayment: (id: string, channel: 'qr' | 'push' | 'link', phone?: string) =>
     request<PaymentRequestView>(`/api/quotes/${encodeURIComponent(id)}/payment-requests`, {
       method: 'POST',
       body: phone ? { channel, phone } : { channel },

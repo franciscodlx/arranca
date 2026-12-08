@@ -6,6 +6,7 @@ import { PaymentProviderError } from '../../src/application/errors.js';
 import { Money } from '../../src/domain/money.js';
 import { loadConfig } from '../../src/main/config.js';
 import { buildContainer } from '../../src/main/container.js';
+import { unusedGateway } from '../support/gateway-stub.js';
 
 const ADMIN = 'token-de-prueba-arranca-123';
 const silent = { info: () => undefined, warn: () => undefined, error: () => undefined };
@@ -205,7 +206,7 @@ describe('Recorrido completo: cotización → anticipo CoDi → trabajo arrancad
         })
         .send(body);
     };
-    expect((await send('m1', { type: 'bank.account.updated' })).body.outcome).toBe('ignored');
+    expect((await send('m1', { type: 'customer.updated' })).body.outcome).toBe('ignored');
     ctx = boot({ PEY_CONFIRM_TRANSACTIONS: 'false' });
     const foreign = await send('m2', {
       type: 'codi.pn.payment_received',
@@ -220,6 +221,7 @@ describe('Recorrido completo: cotización → anticipo CoDi → trabajo arrancad
   it('si Pey aún no confirma la transacción, pide reintento (503) y la aplica cuando ya está PAID', async () => {
     const paid = new Set<string>();
     const fake: PaymentGateway = {
+      ...unusedGateway,
       createQr: () => Promise.resolve({ codiQrId: 'IDC-1', qrString: 'qr' }),
       sendPushNotification: () => Promise.reject(new Error('no aplica')),
       listQrTransactions: () => Promise.resolve([]),
@@ -297,6 +299,7 @@ describe('Bordes HTTP', () => {
 
   it('traduce los errores de Pey sin usar 502 (Cloudflare lo tapa con su página)', async () => {
     const failing = (error: PaymentProviderError): PaymentGateway => ({
+      ...unusedGateway,
       createQr: () => Promise.reject(error),
       sendPushNotification: () => Promise.reject(error),
       getTransaction: () => Promise.resolve(null),

@@ -6,7 +6,7 @@ import { PaymentHealth } from '../components/PaymentHealth';
 import { useAdminSession } from '../lib/admin-session';
 import { announce } from '../lib/announcer';
 import { formatBankLatency, formatMoney, formatTime } from '../lib/format';
-import type { BoardEvent } from '../lib/journey';
+import { channelLabel, type BoardEvent } from '../lib/journey';
 import { useEventSource } from '../lib/use-event-source';
 
 interface ActivityItem {
@@ -28,11 +28,15 @@ export function Board() {
 function describe(e: BoardEvent): string | null {
   switch (e.type) {
     case 'PaymentReceived':
-      return `Pago CoDi de ${formatMoney(e.amountCents / 100)} (${e.channel === 'CODI_QR' ? 'QR' : 'celular'})`;
+      return e.channel === 'PAYMENT_LINK'
+        ? `Pago con el enlace de Pey de ${formatMoney(e.amountCents / 100)}`
+        : `Pago CoDi de ${formatMoney(e.amountCents / 100)} (${e.channel === 'CODI_QR' ? 'QR' : 'celular'})`;
     case 'JobDispatched':
       return `${e.crew} activada${e.paymentToStartMs === null ? '' : ` ${formatBankLatency(e.paymentToStartMs)} después del pago`}`;
     case 'PaymentRequested':
-      return `Cobro CoDi enviado (${e.channel === 'CODI_QR' ? 'QR' : 'celular'}) por ${formatMoney(e.amountCents / 100)}`;
+      return `Cobro enviado (${channelLabel(e.channel)}) por ${formatMoney(e.amountCents / 100)}`;
+    case 'CodiAccountActivated':
+      return 'Cuenta CoDi del negocio activa: los cobros llegan a tu CLABE';
     case 'QuoteFullyPaid':
       return 'Cotización liquidada';
     case 'LoyaltyStampEarned':
