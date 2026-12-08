@@ -3,7 +3,7 @@ import { formatMoney, phoneDigits, previewTotals, statusSentence, whatsappLink }
 
 describe('format', () => {
   it('calcula total y anticipo en centavos', () => {
-    expect(previewTotals([{ quantity: 3, unitPrice: 0.1 }], 50)).toEqual({ total: 0.3, deposit: 0.15 });
+    expect(previewTotals([{ quantity: 3, unitPrice: 0.1 }], 50)).toMatchObject({ total: 0.3, deposit: 0.15 });
     expect(
       previewTotals(
         [
@@ -12,11 +12,20 @@ describe('format', () => {
         ],
         40,
       ),
-    ).toEqual({
+    ).toMatchObject({
       total: 4000,
       deposit: 1600,
     });
-    expect(previewTotals([], 50)).toEqual({ total: 0, deposit: 0 });
+    expect(previewTotals([], 50)).toMatchObject({ total: 0, deposit: 0 });
+  });
+
+  it('aplica el descuento de lealtad antes del anticipo (igual que el servidor)', () => {
+    expect(previewTotals([{ quantity: 1, unitPrice: 4000 }], 50, 10)).toEqual({
+      subtotal: 4000,
+      discount: 400,
+      total: 3600,
+      deposit: 1800,
+    });
   });
 
   it('normaliza celulares mexicanos', () => {

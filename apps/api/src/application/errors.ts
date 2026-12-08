@@ -40,3 +40,11 @@ export class PaymentProviderError extends Error {
     this.name = 'PaymentProviderError';
   }
 }
+
+/** La IA no pudo armar el borrador (sin red, rechazo, respuesta inválida). Se llena a mano. */
+export class DraftUnavailableError extends Error {
+  constructor(reason: string) {
+    super(`No se pudo armar el borrador: ${reason}`);
+    this.name = 'DraftUnavailableError';
+  }
+}

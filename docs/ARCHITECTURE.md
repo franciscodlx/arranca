@@ -8,13 +8,13 @@ main ──▶ presentation ──▶ application ──▶ domain
   └────▶ infrastructure ──┘
 ```
 
-| Capa             | Carpeta                 | Contenido                                                                                                                                              |
-| ---------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `domain`         | `src/domain`            | `Money` (centavos enteros), `MxPhone`, agregado `Quote` (máquina de estados e idempotencia por `transactionId`), `PaymentRequest`, `Job`, eventos.     |
-| `application`    | `src/application`       | Puertos (`ports.ts`) y casos de uso: `CreateQuote`, `RequestPayment`, `HandlePaymentNotification`, `GetQuoteView`, `ListJobs`.                         |
-| `infrastructure` | `src/infrastructure`    | `PeyHttpGateway` (API real), `PeySimulator`, `StandardWebhooks`, `PeyNotificationReader`, repositorios SQLite, bus de eventos en memoria, reloj e ids. |
-| `presentation`   | `src/presentation/http` | Express 5: rutas, validación con zod, SSE, autenticación del negocio y mapeo de errores a HTTP.                                                        |
-| `main`           | `src/main`              | Configuración validada y raíz de composición (`container.ts`): el único lugar que conoce todas las piezas concretas.                                   |
+| Capa             | Carpeta                 | Contenido                                                                                                                                                                                                                                            |
+| ---------------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `domain`         | `src/domain`            | `Money` (centavos enteros), `MxPhone`, agregado `Quote` (máquina de estados, idempotencia por `transactionId` y descuento), `LoyaltyCard` (sellos idempotentes por cotización), `PaymentRequest`, `Job`, eventos.                                    |
+| `application`    | `src/application`       | Puertos (`ports.ts`) y casos de uso: `CreateQuote` (con canje de recompensa), `RequestPayment`, `HandlePaymentNotification`, `PaymentApplier`, `ReconcilePayments`, `DraftQuote` (IA con respaldo), `GetLoyaltySummary`, `GetQuoteView`, `ListJobs`. |
+| `infrastructure` | `src/infrastructure`    | `PeyHttpGateway` (API real), `PeySimulator`, `ClaudeQuoteDrafter` (SDK de Anthropic, salida estructurada), `RuleQuoteDrafter` (sin red), `StandardWebhooks`, `PeyNotificationReader`, repositorios SQLite, bus de eventos en memoria, reloj e ids.   |
+| `presentation`   | `src/presentation/http` | Express 5: rutas, validación con zod, SSE, autenticación del negocio y mapeo de errores a HTTP.                                                                                                                                                      |
+| `main`           | `src/main`              | Configuración validada y raíz de composición (`container.ts`): el único lugar que conoce todas las piezas concretas.                                                                                                                                 |
 
 ## Máquina de estados de la cotización
 
@@ -45,6 +45,7 @@ POST /webhooks/pey  (cuerpo crudo)
       ├─ ledger.recordOnce(transactionId)  ← la PK impide aplicar dos veces
       ├─ quote.applyPayment(...)           ← idempotente también en el dominio
       ├─ WorkStarted → Job (UNIQUE quote_id) + cuadrilla por turnos
+      ├─ QuoteFullyPaid + celular → sello en la LoyaltyCard (idempotente por quoteId)
       └─ inbox.record(webhook-id, outcome)
    COMMIT ──▶ publish(events) ──▶ SSE del cliente y del tablero
 ```
@@ -52,12 +53,25 @@ POST /webhooks/pey  (cuerpo crudo)
 Los eventos se publican **después** del commit. Así una pantalla nunca muestra un arranque que
 la base de datos revirtió.
 
+## Cotizar hablando (IA)
+
+```
+navegador: Web Speech (es-MX) ──texto──▶ POST /api/quotes/draft
+                                          └─ DraftQuote
+                                               ├─ ClaudeQuoteDrafter (messages.parse + esquema Zod, effort low)
+                                               │     └─ si falla → RuleQuoteDrafter (+ nota)
+                                               └─ sanitize()  ← la salida del modelo no es confiable
+   borrador ──▶ llena el formulario ──▶ el negocio revisa ──▶ POST /api/quotes
+```
+
+Ver [ADR 0009](adr/0009-cotizar-hablando-con-claude.md) y [ADR 0010](adr/0010-lealtad-propia.md).
+
 ## Persistencia
 
 SQLite (better-sqlite3), con migraciones versionadas por `PRAGMA user_version`. Tablas: `quotes`
 (snapshot JSON), `payment_requests` (índices únicos por `codi_qr_id` y `provider_tx_id`),
-`payment_ledger` (PK `transaction_id`), `jobs` (UNIQUE `quote_id`) y `webhook_inbox`
-(PK `delivery_id`). Ver [ADR 0003](adr/0003-sqlite-embebido.md).
+`payment_ledger` (PK `transaction_id`), `jobs` (UNIQUE `quote_id`) `webhook_inbox`
+(PK `delivery_id`) y `loyalty_cards` (PK el celular del cliente). Ver [ADR 0003](adr/0003-sqlite-embebido.md).
 
 ## Seguridad
 

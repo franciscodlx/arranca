@@ -2,6 +2,8 @@ import express, { type Express, type Request } from 'express';
 import helmet from 'helmet';
 import type { EventStream } from '../../application/ports.js';
 import type { CreateQuote } from '../../application/use-cases/create-quote.js';
+import type { DraftQuote } from '../../application/use-cases/draft-quote.js';
+import type { GetLoyaltySummary } from '../../application/use-cases/loyalty-summary.js';
 import type { HandlePaymentNotification } from '../../application/use-cases/handle-payment-notification.js';
 import type { ListJobs } from '../../application/use-cases/list-jobs.js';
 import type { GetPaymentDiagnostics } from '../../application/use-cases/payment-diagnostics.js';
@@ -11,7 +13,13 @@ import type { RequestPayment } from '../../application/use-cases/request-payment
 import { requireAdmin } from './auth.js';
 import { errorHandler } from './errors.js';
 import type { Logger } from './logger.js';
-import { createQuoteBody, paymentRequestBody, simulateBody } from './schemas.js';
+import {
+  createQuoteBody,
+  draftQuoteBody,
+  loyaltyQuery,
+  paymentRequestBody,
+  simulateBody,
+} from './schemas.js';
 import { openSse } from './sse.js';
 
 export type SimulatePayment = (input: {
@@ -22,6 +30,8 @@ export type SimulatePayment = (input: {
 
 export interface HttpDeps {
   createQuote: CreateQuote;
+  draftQuote: DraftQuote;
+  loyaltySummary: GetLoyaltySummary;
   requestPayment: RequestPayment;
   handleNotification: HandlePaymentNotification;
   reconcile: () => Promise<{ checked: number; applied: number; failed: number }>;
@@ -93,6 +103,17 @@ export function createHttpApp(deps: HttpDeps): Express {
       quote: deps.getQuoteView.execute(quote.id),
       customerUrl: `${deps.publicBaseUrl}/c/${quote.id}`,
     });
+  });
+
+  // Cotizar hablando: devuelve un borrador para revisar; no crea nada.
+  app.post('/api/quotes/draft', admin, async (req, res) => {
+    const { text } = draftQuoteBody.parse(req.body);
+    res.json(await deps.draftQuote.execute(text));
+  });
+
+  app.get('/api/loyalty', admin, (req, res) => {
+    const { phone } = loyaltyQuery.parse(req.query);
+    res.json(deps.loyaltySummary.execute(phone));
   });
 
   app.get('/api/jobs', admin, (_req, res) => {

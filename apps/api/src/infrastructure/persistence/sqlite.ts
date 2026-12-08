@@ -4,6 +4,7 @@ import Database from 'better-sqlite3';
 import type {
   WebhookDelivery,
   JobRepository,
+  LoyaltyRepository,
   PaymentLedger,
   PaymentRequestRepository,
   QuoteRepository,
@@ -13,6 +14,7 @@ import type {
 import type { Job } from '../../domain/job.js';
 import { Money } from '../../domain/money.js';
 import type { PaymentChannel, PaymentRequest } from '../../domain/payment-request.js';
+import { LoyaltyCard, type LoyaltyPolicy, type LoyaltySnapshot } from '../../domain/loyalty.js';
 import { Quote, type QuoteSnapshot } from '../../domain/quote.js';
 
 type Db = Database.Database;
@@ -56,6 +58,12 @@ const MIGRATIONS: readonly string[] = [
      event_type TEXT NOT NULL,
      outcome TEXT NOT NULL,
      received_at TEXT NOT NULL
+   );`,
+  // Iteración 4: tarjeta de sellos por cliente.
+  `CREATE TABLE loyalty_cards (
+     customer_key TEXT PRIMARY KEY,
+     snapshot TEXT NOT NULL,
+     updated_at TEXT NOT NULL
    );`,
 ];
 
@@ -284,5 +292,28 @@ export class SqliteWebhookInbox implements WebhookInbox {
       outcome: r.outcome,
       receivedAt: r.received_at,
     }));
+  }
+}
+
+export class SqliteLoyaltyRepository implements LoyaltyRepository {
+  constructor(
+    private readonly db: Db,
+    private readonly policy: LoyaltyPolicy,
+  ) {}
+
+  find(customerKey: string): LoyaltyCard | null {
+    const row = this.db
+      .prepare('SELECT snapshot FROM loyalty_cards WHERE customer_key = ?')
+      .get(customerKey) as { snapshot: string } | undefined;
+    return row ? LoyaltyCard.fromSnapshot(JSON.parse(row.snapshot) as LoyaltySnapshot, this.policy) : null;
+  }
+
+  save(card: LoyaltyCard): void {
+    this.db
+      .prepare(
+        `INSERT INTO loyalty_cards (customer_key, snapshot, updated_at) VALUES (?, ?, ?)
+         ON CONFLICT(customer_key) DO UPDATE SET snapshot = excluded.snapshot, updated_at = excluded.updated_at`,
+      )
+      .run(card.customerKey, JSON.stringify(card.toSnapshot()), new Date().toISOString());
   }
 }

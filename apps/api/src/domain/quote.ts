@@ -32,6 +32,8 @@ export interface NewQuote {
   customerPhone?: MxPhone;
   items: readonly QuoteItem[];
   depositPercent: number;
+  /** Descuento sobre el subtotal (recompensa de lealtad). 0 si no hay. */
+  discountPercent?: number;
   createdAt: Date;
 }
 
@@ -43,6 +45,7 @@ export interface QuoteSnapshot {
   customerPhone?: string;
   items: { description: string; quantity: number; unitPriceCents: number }[];
   depositPercent: number;
+  discountPercent?: number;
   status: QuoteStatus;
   payments: { transactionId: string; amountCents: number; channel: PaymentChannel; paidAt: string }[];
   createdAt: string;
@@ -50,6 +53,7 @@ export interface QuoteSnapshot {
 }
 
 const MAX_ITEMS = 50;
+const MAX_DISCOUNT = 50;
 
 export class Quote {
   private constructor(
@@ -60,6 +64,7 @@ export class Quote {
     readonly customerPhone: string | undefined,
     readonly items: readonly QuoteItem[],
     readonly depositPercent: number,
+    readonly discountPercent: number,
     private _status: QuoteStatus,
     private readonly _payments: AppliedPayment[],
     readonly createdAt: Date,
@@ -84,6 +89,13 @@ export class Quote {
     if (!Number.isInteger(input.depositPercent) || input.depositPercent < 1 || input.depositPercent > 100) {
       throw new DomainError('INVALID_QUOTE', 'El anticipo debe ser un porcentaje entero entre 1 y 100');
     }
+    const discountPercent = input.discountPercent ?? 0;
+    if (!Number.isInteger(discountPercent) || discountPercent < 0 || discountPercent > MAX_DISCOUNT) {
+      throw new DomainError(
+        'INVALID_QUOTE',
+        `El descuento debe ser un porcentaje entero entre 0 y ${MAX_DISCOUNT}`,
+      );
+    }
     const quote = new Quote(
       input.id,
       input.numRef,
@@ -92,6 +104,7 @@ export class Quote {
       input.customerPhone?.digits,
       input.items.map((i) => ({ ...i, description: i.description.trim() })),
       input.depositPercent,
+      discountPercent,
       'AWAITING_DEPOSIT',
       [],
       input.createdAt,
@@ -113,8 +126,17 @@ export class Quote {
     return this._payments;
   }
 
-  get total(): Money {
+  /** Suma de los conceptos, antes del descuento. */
+  get subtotal(): Money {
     return this.items.reduce((sum, i) => sum.add(i.unitPrice.multiply(i.quantity)), Money.ZERO);
+  }
+
+  get discount(): Money {
+    return this.subtotal.percent(this.discountPercent);
+  }
+
+  get total(): Money {
+    return this.subtotal.minusOrZero(this.discount);
   }
 
   /** Anticipo que arranca el trabajo. Nunca cero: al menos un centavo. */
@@ -193,6 +215,7 @@ export class Quote {
         unitPriceCents: i.unitPrice.cents,
       })),
       depositPercent: this.depositPercent,
+      ...(this.discountPercent > 0 ? { discountPercent: this.discountPercent } : {}),
       status: this._status,
       payments: this._payments.map((p) => ({
         transactionId: p.transactionId,
@@ -218,6 +241,7 @@ export class Quote {
         unitPrice: Money.ofCents(i.unitPriceCents),
       })),
       s.depositPercent,
+      s.discountPercent ?? 0,
       s.status,
       s.payments.map((p) => ({
         transactionId: p.transactionId,

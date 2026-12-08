@@ -102,3 +102,47 @@ describe('Quote', () => {
     expect(() => quote().applyPayment(pay('tx0', 0))).toThrow(/\$0/);
   });
 });
+
+describe('Quote con descuento de lealtad', () => {
+  const discounted = () =>
+    Quote.create({
+      id: 'q2',
+      numRef: '7654321',
+      title: 'Cambio de calentador',
+      customerName: 'Lupita',
+      items: [{ description: 'Calentador', quantity: 1, unitPrice: Money.fromPesos(4000) }],
+      depositPercent: 50,
+      discountPercent: 10,
+      createdAt: at,
+    });
+
+  it('descuenta sobre el subtotal y el anticipo sale del total con descuento', () => {
+    const q = discounted();
+    expect(q.subtotal.toPesos()).toBe(4000);
+    expect(q.discount.toPesos()).toBe(400);
+    expect(q.total.toPesos()).toBe(3600);
+    expect(q.deposit.toPesos()).toBe(1800);
+  });
+
+  it('conserva el descuento en el snapshot y acepta snapshots viejos sin él', () => {
+    const q = discounted();
+    expect(Quote.fromSnapshot(q.toSnapshot()).total.toPesos()).toBe(3600);
+    const { discountPercent: _ignored, ...legacy } = q.toSnapshot();
+    expect(Quote.fromSnapshot(legacy).total.toPesos()).toBe(4000);
+  });
+
+  it('rechaza descuentos fuera de 0–50 %', () => {
+    expect(() =>
+      Quote.create({
+        id: 'q3',
+        numRef: '1',
+        title: 'x',
+        customerName: 'y',
+        items: [{ description: 'z', quantity: 1, unitPrice: Money.fromPesos(10) }],
+        depositPercent: 50,
+        discountPercent: 80,
+        createdAt: at,
+      }),
+    ).toThrow('descuento');
+  });
+});

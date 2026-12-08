@@ -10,4 +10,9 @@ export class DomainError extends Error {
 }
 
 export type DomainErrorCode =
-  'INVALID_AMOUNT' | 'INVALID_PHONE' | 'INVALID_QUOTE' | 'NOTHING_TO_CHARGE' | 'QUOTE_NOT_PAYABLE';
+  | 'INVALID_AMOUNT'
+  | 'INVALID_PHONE'
+  | 'INVALID_QUOTE'
+  | 'NOTHING_TO_CHARGE'
+  | 'QUOTE_NOT_PAYABLE'
+  | 'NO_REWARD_AVAILABLE';

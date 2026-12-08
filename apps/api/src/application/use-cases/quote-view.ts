@@ -2,6 +2,7 @@ import type { Job } from '../../domain/job.js';
 import type { PaymentChannel, PaymentPurpose, PaymentRequest } from '../../domain/payment-request.js';
 import type { Quote, QuoteStatus } from '../../domain/quote.js';
 import { NotFoundError } from '../errors.js';
+import type { GetLoyaltySummary, LoyaltyView } from './loyalty-summary.js';
 import type { JobRepository, PaymentRequestRepository, QuoteRepository } from '../ports.js';
 
 /** Lo que ve el cliente en su enlace. Montos en pesos; nada de datos internos sensibles. */
@@ -12,6 +13,9 @@ export interface QuoteView {
   customerName: string;
   status: QuoteStatus;
   items: { description: string; quantity: number; unitPrice: number; subtotal: number }[];
+  subtotal: number;
+  discountPercent: number;
+  discount: number;
   total: number;
   depositPercent: number;
   deposit: number;
@@ -22,6 +26,8 @@ export interface QuoteView {
   job: { crew: string; dispatchedAt: string } | null;
   activeRequest: PaymentRequestView | null;
   startedAt: string | null;
+  /** Tarjeta de sellos del cliente (solo si la cotización tiene celular). */
+  loyalty: LoyaltyView | null;
 }
 
 export interface PaymentRequestView {
@@ -48,7 +54,12 @@ export function toPaymentRequestView(r: PaymentRequest): PaymentRequestView {
   };
 }
 
-export function toQuoteView(quote: Quote, job: Job | null, active: PaymentRequest | null): QuoteView {
+export function toQuoteView(
+  quote: Quote,
+  job: Job | null,
+  active: PaymentRequest | null,
+  loyalty: LoyaltyView | null = null,
+): QuoteView {
   const due = quote.amountDueNow();
   return {
     id: quote.id,
@@ -62,6 +73,9 @@ export function toQuoteView(quote: Quote, job: Job | null, active: PaymentReques
       unitPrice: i.unitPrice.toPesos(),
       subtotal: i.unitPrice.multiply(i.quantity).toPesos(),
     })),
+    subtotal: quote.subtotal.toPesos(),
+    discountPercent: quote.discountPercent,
+    discount: quote.discount.toPesos(),
     total: quote.total.toPesos(),
     depositPercent: quote.depositPercent,
     deposit: quote.deposit.toPesos(),
@@ -76,6 +90,7 @@ export function toQuoteView(quote: Quote, job: Job | null, active: PaymentReques
     job: job ? { crew: job.crew, dispatchedAt: job.dispatchedAt.toISOString() } : null,
     activeRequest: active ? toPaymentRequestView(active) : null,
     startedAt: quote.startedAt?.toISOString() ?? null,
+    loyalty,
   };
 }
 
@@ -85,6 +100,7 @@ export class GetQuoteView {
     private readonly requests: PaymentRequestRepository,
     private readonly jobs: JobRepository,
     private readonly clock: { now(): Date },
+    private readonly loyalty?: GetLoyaltySummary,
   ) {}
 
   execute(quoteId: string): QuoteView {
@@ -100,6 +116,7 @@ export class GetQuoteView {
       quote,
       this.jobs.findByQuoteId(quote.id),
       quote.status === 'PAID_IN_FULL' ? null : active,
+      quote.customerPhone && this.loyalty ? this.loyalty.byKey(quote.customerPhone) : null,
     );
   }
 }

@@ -1,5 +1,6 @@
 import type { DomainEvent } from '../../domain/events.js';
 import type { Job } from '../../domain/job.js';
+import { LoyaltyCard, type LoyaltyPolicy } from '../../domain/loyalty.js';
 import type { Money } from '../../domain/money.js';
 import { markRequestPaid, type PaymentChannel, type PaymentRequest } from '../../domain/payment-request.js';
 import type {
@@ -7,6 +8,7 @@ import type {
   CrewRoster,
   IdGenerator,
   JobRepository,
+  LoyaltyRepository,
   PaymentLedger,
   PaymentRequestRepository,
   QuoteRepository,
@@ -35,6 +37,8 @@ export interface PaymentApplierDeps {
   roster: CrewRoster;
   ids: IdGenerator;
   clock: Clock;
+  loyalty: LoyaltyRepository;
+  loyaltyPolicy: LoyaltyPolicy;
 }
 
 /**
@@ -46,7 +50,7 @@ export class PaymentApplier {
   constructor(private readonly deps: PaymentApplierDeps) {}
 
   apply(request: PaymentRequest, payment: ConfirmedPayment): ApplyResult {
-    const { quotes, requests, jobs, ledger, roster, ids, clock } = this.deps;
+    const { quotes, requests, jobs, ledger, roster, ids, clock, loyalty, loyaltyPolicy } = this.deps;
     const quote = quotes.findById(request.quoteId);
     if (!quote) return { outcome: 'unmatched', events: [] };
 
@@ -76,6 +80,23 @@ export class PaymentApplier {
         crew: job.crew,
         occurredAt: job.dispatchedAt,
       });
+    }
+
+    // Lealtad: un sello por trabajo pagado completo, solo si conocemos el celular del cliente.
+    const fullyPaid = events.find((e) => e.type === 'QuoteFullyPaid');
+    if (fullyPaid && quote.customerPhone) {
+      const card = loyalty.find(quote.customerPhone) ?? LoyaltyCard.empty(quote.customerPhone, loyaltyPolicy);
+      if (card.stamp(quote.id)) {
+        loyalty.save(card);
+        events.push({
+          type: 'LoyaltyStampEarned',
+          quoteId: quote.id,
+          progress: card.progress,
+          goal: card.goal,
+          rewardUnlocked: card.justUnlocked,
+          occurredAt: fullyPaid.occurredAt,
+        });
+      }
     }
 
     quotes.save(quote);

@@ -17,7 +17,15 @@ interface ActivityItem {
 type DomainEvent =
   | { type: 'PaymentReceived'; quoteId: string; amountCents: number; channel: string; occurredAt: string }
   | { type: 'JobDispatched'; quoteId: string; crew: string; occurredAt: string }
-  | { type: 'WorkStarted' | 'QuoteFullyPaid'; quoteId: string; occurredAt: string };
+  | { type: 'WorkStarted' | 'QuoteFullyPaid'; quoteId: string; occurredAt: string }
+  | {
+      type: 'LoyaltyStampEarned';
+      quoteId: string;
+      progress: number;
+      goal: number;
+      rewardUnlocked: boolean;
+      occurredAt: string;
+    };
 
 export function Board() {
   return (
@@ -37,6 +45,10 @@ function describe(e: DomainEvent): string | null {
       return `${e.crew} activada`;
     case 'QuoteFullyPaid':
       return 'Cotización liquidada';
+    case 'LoyaltyStampEarned':
+      return e.rewardUnlocked
+        ? 'Cliente frecuente: ¡recompensa desbloqueada!'
+        : `Sello de lealtad (${e.progress} de ${e.goal})`;
     case 'WorkStarted':
       return null;
   }

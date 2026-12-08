@@ -12,6 +12,8 @@ activada y pantalla del cliente en vivo. Guía de usuario: `README.md`. Arquitec
 - **Capas:** domain ← application ← (infrastructure | presentation) ← main. ESLint lo hace cumplir; no lo desactives.
 - **Dinero en centavos** (`Money`) dentro del dominio. A pesos con decimales solo en los bordes (Pey, HTTP).
 - **Idempotencia** (ADR 0002/0008): cualquier efecto nuevo de un pago va en `PaymentApplier` (lo usan el webhook y la conciliación), dentro de la `UnitOfWork`, y se publica después del commit.
+- **IA (ADR 0009):** el borrador de Claude nunca crea nada; todo pasa por `sanitize()` y el negocio revisa. Pruebas, E2E y CI usan `QUOTE_AI=reglas` (sin red ni costo); para Claude en pruebas, inyecta un doble (`overrides.drafter` o `client`). `draft:try` cobra tokens: no lo corras sin que el usuario lo pida.
+- **Lealtad (ADR 0010):** el sello va en `PaymentApplier` (en `QuoteFullyPaid`), nunca en otro lado.
 - **Producción:** `pnpm smoke:live` es de solo lectura y se puede correr. Para consultar la base de nitro-lab, envía un script a `docker compose exec -T app node -` y saca solo conteos y estados, nunca datos de clientes.
 
 ## Comandos (desde la raíz)

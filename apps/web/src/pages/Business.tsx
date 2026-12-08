@@ -1,11 +1,13 @@
-import { type SubmitEvent, useId, useRef, useState } from 'react';
-import { api, ApiError, type QuoteView } from '../api';
+import { type SubmitEvent, useEffect, useId, useRef, useState } from 'react';
+import { api, ApiError, type LoyaltyView, type QuoteDraft, type QuoteView } from '../api';
 import { AdminGate } from '../components/AdminGate';
+import { Dictation } from '../components/Dictation';
+import { Stamps } from '../components/Stamps';
 import { Layout } from '../components/Layout';
 import { Qr } from '../components/Qr';
 import { useAdminSession } from '../lib/admin-session';
 import { announce } from '../lib/announcer';
-import { formatMoney, formText, previewTotals, whatsappLink } from '../lib/format';
+import { formatMoney, phoneDigits, previewTotals, whatsappLink } from '../lib/format';
 import { navigate } from '../lib/router';
 
 interface ItemDraft {
@@ -15,7 +17,7 @@ interface ItemDraft {
   unitPrice: string;
 }
 
-const DEPOSITS = [30, 50, 100] as const;
+const DEPOSITS: readonly number[] = [30, 50, 100];
 let nextKey = 1;
 const emptyItem = (): ItemDraft => ({ key: nextKey++, description: '', quantity: '1', unitPrice: '' });
 
@@ -33,16 +35,64 @@ function QuoteForm() {
   const { reject } = useAdminSession();
   const [items, setItems] = useState<ItemDraft[]>([emptyItem()]);
   const [deposit, setDeposit] = useState<number>(50);
+  const [customerName, setCustomerName] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
+  const [title, setTitle] = useState('');
+  const [loyalty, setLoyalty] = useState<LoyaltyView | null>(null);
+  const [redeem, setRedeem] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<{ quote: QuoteView; url: string; phone?: string } | null>(null);
   const resultRef = useRef<HTMLHeadingElement>(null);
   const formId = useId();
 
+  const discountPercent = redeem && loyalty ? loyalty.rewardPercent : 0;
   const totals = previewTotals(
     items.map((i) => ({ quantity: Number(i.quantity) || 0, unitPrice: Number(i.unitPrice) || 0 })),
     deposit,
+    discountPercent,
   );
+
+  // Tarjeta de sellos: se consulta en cuanto el celular tiene 10 dígitos.
+  const phone = phoneDigits(customerPhone);
+  useEffect(() => {
+    if (phone.length !== 10) return;
+    let cancelled = false;
+    api
+      .loyalty(phone)
+      .then((card) => {
+        if (cancelled) return;
+        setLoyalty(card);
+        if (card.rewardsAvailable > 0) {
+          announce(`Cliente frecuente: tiene una recompensa de ${card.rewardPercent} % disponible.`);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setLoyalty(null);
+      });
+    return () => {
+      cancelled = true;
+      setLoyalty(null);
+      setRedeem(false);
+    };
+  }, [phone]);
+
+  const applyDraft = (draft: QuoteDraft) => {
+    if (draft.title) setTitle(draft.title);
+    if (draft.customerName) setCustomerName(draft.customerName);
+    if (draft.customerPhone) setCustomerPhone(draft.customerPhone);
+    if (draft.depositPercent) setDeposit(draft.depositPercent);
+    if (draft.items.length > 0) {
+      setItems(
+        draft.items.map((i) => ({
+          key: nextKey++,
+          description: i.description,
+          quantity: String(i.quantity),
+          unitPrice: i.unitPrice > 0 ? String(i.unitPrice) : '',
+        })),
+      );
+    }
+  };
 
   const update = (key: number, patch: Partial<ItemDraft>) => {
     setItems((prev) => prev.map((i) => (i.key === key ? { ...i, ...patch } : i)));
@@ -50,16 +100,16 @@ function QuoteForm() {
 
   const onSubmit = async (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const data = new FormData(e.currentTarget);
-    const phone = formText(data, 'customerPhone');
+    const phone = customerPhone.trim();
     setBusy(true);
     setError(null);
     try {
       const res = await api.createQuote({
-        title: formText(data, 'title'),
-        customerName: formText(data, 'customerName'),
+        title: title.trim(),
+        customerName: customerName.trim(),
         ...(phone ? { customerPhone: phone } : {}),
         depositPercent: deposit,
+        ...(discountPercent > 0 ? { redeemReward: true } : {}),
         items: items.map((i) => ({
           description: i.description,
           quantity: Number(i.quantity),
@@ -144,6 +194,10 @@ function QuoteForm() {
           onClick={() => {
             setCreated(null);
             setItems([emptyItem()]);
+            setTitle('');
+            setCustomerName('');
+            setCustomerPhone('');
+            setDeposit(50);
           }}
         >
           Hacer otra cotización
@@ -159,6 +213,7 @@ function QuoteForm() {
       </h1>
       <p className="lead">El trabajo arranca solo en cuanto el banco confirme el anticipo.</p>
       <form onSubmit={(e) => void onSubmit(e)} aria-labelledby={`${formId}-title`}>
+        <Dictation onDraft={applyDraft} />
         <fieldset>
           <legend>Cliente</legend>
           <div className="field">
@@ -171,6 +226,10 @@ function QuoteForm() {
               autoComplete="off"
               required
               maxLength={120}
+              value={customerName}
+              onChange={(e) => {
+                setCustomerName(e.target.value);
+              }}
               data-error="name-error"
             />
             <span id="name-error" className="error-msg">
@@ -190,12 +249,38 @@ function QuoteForm() {
               autoComplete="off"
               pattern="(\D*\d){10}\D*|\D*52(\D*\d){10}\D*"
               aria-describedby="phone-hint"
+              value={customerPhone}
+              onChange={(e) => {
+                setCustomerPhone(e.target.value);
+              }}
               data-error="phone-error"
             />
             <span id="phone-error" className="error-msg">
               El celular debe tener 10 dígitos.
             </span>
           </div>
+          {loyalty && (
+            <div className="loyalty-box" data-testid="loyalty-box">
+              <Stamps loyalty={loyalty} />
+              {loyalty.rewardsAvailable > 0 ? (
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={redeem}
+                    onChange={(e) => {
+                      setRedeem(e.target.checked);
+                    }}
+                  />
+                  <span>Aplicar recompensa: {loyalty.rewardPercent} % de descuento</span>
+                </label>
+              ) : (
+                <p className="hint">
+                  Con cada trabajo pagado gana un sello; al juntar {loyalty.goal} recibe{' '}
+                  {loyalty.rewardPercent} % en el siguiente.
+                </p>
+              )}
+            </div>
+          )}
         </fieldset>
 
         <fieldset>
@@ -210,6 +295,10 @@ function QuoteForm() {
               required
               maxLength={120}
               placeholder="Ej. Cambio de calentador"
+              value={title}
+              onChange={(e) => {
+                setTitle(e.target.value);
+              }}
               data-error="title-error"
             />
             <span id="title-error" className="error-msg">
@@ -298,25 +387,33 @@ function QuoteForm() {
         <fieldset>
           <legend>Anticipo que arranca el trabajo</legend>
           <div className="segmented">
-            {DEPOSITS.map((pct) => (
-              <span key={pct}>
-                <input
-                  type="radio"
-                  id={`dep-${pct}`}
-                  name="deposit"
-                  value={pct}
-                  checked={deposit === pct}
-                  onChange={() => {
-                    setDeposit(pct);
-                  }}
-                />
-                <label htmlFor={`dep-${pct}`}>{pct === 100 ? 'Pago completo' : `${pct}%`}</label>
-              </span>
-            ))}
+            {(DEPOSITS.includes(deposit) ? DEPOSITS : [...DEPOSITS, deposit].sort((a, b) => a - b)).map(
+              (pct) => (
+                <span key={pct}>
+                  <input
+                    type="radio"
+                    id={`dep-${pct}`}
+                    name="deposit"
+                    value={pct}
+                    checked={deposit === pct}
+                    onChange={() => {
+                      setDeposit(pct);
+                    }}
+                  />
+                  <label htmlFor={`dep-${pct}`}>{pct === 100 ? 'Pago completo' : `${pct}%`}</label>
+                </span>
+              ),
+            )}
           </div>
         </fieldset>
 
         <dl className="totals" aria-label="Resumen">
+          {totals.discount > 0 && (
+            <div>
+              <dt>Descuento de lealtad ({discountPercent} %)</dt>
+              <dd>−{formatMoney(totals.discount)}</dd>
+            </div>
+          )}
           <div>
             <dt>Total</dt>
             <dd>{formatMoney(totals.total)}</dd>

@@ -1,4 +1,8 @@
-import type { Clock, IdGenerator, PaymentGateway } from '../application/ports.js';
+import type { Clock, IdGenerator, PaymentGateway, QuoteDrafter } from '../application/ports.js';
+import { DraftQuote } from '../application/use-cases/draft-quote.js';
+import { GetLoyaltySummary } from '../application/use-cases/loyalty-summary.js';
+import { ClaudeQuoteDrafter } from '../infrastructure/ai/claude-quote-drafter.js';
+import { RuleQuoteDrafter } from '../infrastructure/ai/rule-quote-drafter.js';
 import { CreateQuote } from '../application/use-cases/create-quote.js';
 import { HandlePaymentNotification } from '../application/use-cases/handle-payment-notification.js';
 import { PaymentApplier } from '../application/use-cases/payment-applier.js';
@@ -11,6 +15,7 @@ import { InMemoryEventBus } from '../infrastructure/events/in-memory-event-bus.j
 import {
   openDatabase,
   SqliteJobRepository,
+  SqliteLoyaltyRepository,
   SqlitePaymentLedger,
   SqlitePaymentRequestRepository,
   SqliteQuoteRepository,
@@ -33,6 +38,8 @@ export interface ContainerOverrides {
   gateway?: PaymentGateway;
   clock?: Clock;
   ids?: IdGenerator;
+  /** Redactor de borradores alternativo (pruebas: un doble de Claude). */
+  drafter?: QuoteDrafter;
 }
 
 /** Raíz de composición: el único lugar que conoce todas las piezas concretas. */
@@ -48,6 +55,9 @@ export function buildContainer(config: AppConfig, logger: Logger, overrides: Con
   const quotes = new SqliteQuoteRepository(db);
   const requests = new SqlitePaymentRequestRepository(db);
   const jobs = new SqliteJobRepository(db);
+  const loyaltyPolicy = { goal: config.loyaltyGoal, rewardPercent: config.loyaltyRewardPercent };
+  const loyalty = new SqliteLoyaltyRepository(db, loyaltyPolicy);
+  const loyaltySummary = new GetLoyaltySummary(loyalty, loyaltyPolicy);
 
   const deliver: WebhookDelivery =
     overrides.deliver ??
@@ -79,6 +89,8 @@ export function buildContainer(config: AppConfig, logger: Logger, overrides: Con
     roster: new RoundRobinRoster(config.crews),
     ids,
     clock,
+    loyalty,
+    loyaltyPolicy,
   });
   const handleNotification = new HandlePaymentNotification({
     reader: new PeyNotificationReader(signer, () => clock.now()),
@@ -110,6 +122,14 @@ export function buildContainer(config: AppConfig, logger: Logger, overrides: Con
     return result;
   };
 
+  const rules = new RuleQuoteDrafter();
+  const primaryDrafter: QuoteDrafter =
+    overrides.drafter ??
+    (config.quoteAi === 'claude' ? new ClaudeQuoteDrafter({ model: config.anthropicModel }) : rules);
+  const draftQuote = new DraftQuote(primaryDrafter, primaryDrafter === rules ? undefined : rules, (err) => {
+    logger.warn({ err }, 'borrador con IA falló; se usó el lector por reglas');
+  });
+
   const simulate: SimulatePayment | undefined = simulator
     ? async ({ paymentRequestId, amount, deliveries }) => {
         const request = requests.findById(paymentRequestId);
@@ -124,7 +144,9 @@ export function buildContainer(config: AppConfig, logger: Logger, overrides: Con
     : undefined;
 
   const app = createHttpApp({
-    createQuote: new CreateQuote(quotes, ids, clock),
+    createQuote: new CreateQuote({ quotes, loyalty, loyaltyPolicy, uow, ids, clock }),
+    draftQuote,
+    loyaltySummary,
     requestPayment: new RequestPayment(quotes, requests, gateway, ids, clock, {
       businessName: config.businessName,
       expiresInSeconds: config.paymentExpirationSeconds,
@@ -133,7 +155,7 @@ export function buildContainer(config: AppConfig, logger: Logger, overrides: Con
     handleNotification,
     reconcile: runReconcile,
     diagnostics,
-    getQuoteView: new GetQuoteView(quotes, requests, jobs, clock),
+    getQuoteView: new GetQuoteView(quotes, requests, jobs, clock, loyaltySummary),
     listJobs: new ListJobs(jobs),
     events: bus,
     adminToken: config.adminToken,

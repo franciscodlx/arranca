@@ -5,10 +5,21 @@ export const formatMoney = (pesos: number): string => money.format(pesos);
 export const formatTime = (iso: string): string => time.format(new Date(iso));
 
 /** Total que se verá antes de guardar; mismo redondeo que el servidor (centavos). */
-export function previewTotals(items: { quantity: number; unitPrice: number }[], depositPercent: number) {
-  const totalCents = items.reduce((sum, i) => sum + Math.round(i.unitPrice * 100) * (i.quantity || 0), 0);
+export function previewTotals(
+  items: { quantity: number; unitPrice: number }[],
+  depositPercent: number,
+  discountPercent = 0,
+) {
+  const subtotalCents = items.reduce((sum, i) => sum + Math.round(i.unitPrice * 100) * (i.quantity || 0), 0);
+  const discountCents = Math.round((subtotalCents * discountPercent) / 100);
+  const totalCents = subtotalCents - discountCents;
   const depositCents = Math.max(1, Math.round((totalCents * depositPercent) / 100));
-  return { total: totalCents / 100, deposit: totalCents === 0 ? 0 : depositCents / 100 };
+  return {
+    subtotal: subtotalCents / 100,
+    discount: discountCents / 100,
+    total: totalCents / 100,
+    deposit: totalCents === 0 ? 0 : depositCents / 100,
+  };
 }
 
 /** Valor de texto de un FormData (los File se ignoran). */

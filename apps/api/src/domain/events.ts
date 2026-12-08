@@ -12,4 +12,13 @@ export type DomainEvent =
     }
   | { type: 'WorkStarted'; quoteId: string; occurredAt: Date }
   | { type: 'QuoteFullyPaid'; quoteId: string; occurredAt: Date }
-  | { type: 'JobDispatched'; quoteId: string; jobId: string; crew: string; occurredAt: Date };
+  | { type: 'JobDispatched'; quoteId: string; jobId: string; crew: string; occurredAt: Date }
+  | {
+      type: 'LoyaltyStampEarned';
+      quoteId: string;
+      /** Sellos hacia la siguiente recompensa (0 justo al completarla). */
+      progress: number;
+      goal: number;
+      rewardUnlocked: boolean;
+      occurredAt: Date;
+    };

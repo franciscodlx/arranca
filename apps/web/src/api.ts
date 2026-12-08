@@ -21,6 +21,9 @@ export interface QuoteView {
   customerName: string;
   status: QuoteStatus;
   items: { description: string; quantity: number; unitPrice: number; subtotal: number }[];
+  subtotal: number;
+  discountPercent: number;
+  discount: number;
   total: number;
   depositPercent: number;
   deposit: number;
@@ -31,6 +34,24 @@ export interface QuoteView {
   job: { crew: string; dispatchedAt: string } | null;
   activeRequest: PaymentRequestView | null;
   startedAt: string | null;
+  loyalty: LoyaltyView | null;
+}
+
+export interface LoyaltyView {
+  stamps: number;
+  progress: number;
+  goal: number;
+  rewardsAvailable: number;
+  rewardPercent: number;
+}
+
+export interface QuoteDraft {
+  title: string;
+  customerName: string | null;
+  customerPhone: string | null;
+  items: { description: string; quantity: number; unitPrice: number }[];
+  depositPercent: number | null;
+  notes: string[];
 }
 
 export interface JobView {
@@ -48,6 +69,7 @@ export interface NewQuoteInput {
   customerPhone?: string;
   items: { description: string; quantity: number; unitPrice: number }[];
   depositPercent: number;
+  redeemReward?: boolean;
 }
 
 export interface ServerInfo {
@@ -110,6 +132,14 @@ export const api = {
       body: input,
       admin: true,
     }),
+  draftQuote: (text: string) =>
+    request<{ draft: QuoteDraft; source: 'claude' | 'reglas' }>('/api/quotes/draft', {
+      method: 'POST',
+      body: { text },
+      admin: true,
+    }),
+  loyalty: (phone: string) =>
+    request<LoyaltyView>(`/api/loyalty?phone=${encodeURIComponent(phone)}`, { admin: true }),
   jobs: () => request<{ jobs: JobView[] }>('/api/jobs', { admin: true }),
   paymentDiagnostics: () => request<PaymentDiagnostics>('/api/ops/payments', { admin: true }),
   reconcile: () =>

@@ -2,6 +2,7 @@ import type { DomainEvent } from '../domain/events.js';
 import type { Job } from '../domain/job.js';
 import type { Money } from '../domain/money.js';
 import type { PaymentChannel, PaymentRequest } from '../domain/payment-request.js';
+import type { LoyaltyCard } from '../domain/loyalty.js';
 import type { Quote } from '../domain/quote.js';
 
 // ── Persistencia ─────────────────────────────────────────────────────────────
@@ -52,6 +53,12 @@ export interface WebhookDelivery {
   eventType: string;
   outcome: string;
   receivedAt: string;
+}
+
+/** Tarjetas de sellos por cliente (clave: los 10 dígitos de su celular). */
+export interface LoyaltyRepository {
+  find(customerKey: string): LoyaltyCard | null;
+  save(card: LoyaltyCard): void;
 }
 
 export interface UnitOfWork {
@@ -132,4 +139,22 @@ export interface IdGenerator {
   newId(): string;
   /** Referencia numérica de 7 dígitos (numRef de CoDi). */
   numericRef(): string;
+}
+
+// ── IA: cotizar hablando ─────────────────────────────────────────────────────
+
+/** Borrador que propone la IA. El negocio lo revisa y lo corrige antes de crear la cotización. */
+export interface QuoteDraft {
+  title: string;
+  customerName: string | null;
+  customerPhone: string | null;
+  items: { description: string; quantity: number; unitPrice: number }[];
+  depositPercent: number | null;
+  /** Dudas o supuestos que el negocio debe revisar (p. ej. «no dijiste el precio de la mano de obra»). */
+  notes: string[];
+}
+
+export interface QuoteDrafter {
+  readonly name: 'claude' | 'reglas';
+  draft(text: string): Promise<QuoteDraft>;
 }

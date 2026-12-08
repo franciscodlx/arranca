@@ -3,6 +3,7 @@ import { api, type PaymentRequestView, type QuoteView, type ServerInfo } from '.
 import { Countdown } from '../components/Countdown';
 import { Layout } from '../components/Layout';
 import { Qr } from '../components/Qr';
+import { Stamps } from '../components/Stamps';
 import { Timeline } from '../components/Timeline';
 import { announce } from '../lib/announcer';
 import { formatMoney, formText, statusSentence } from '../lib/format';
@@ -46,6 +47,13 @@ export function Customer({ id, info }: { id: string; info: ServerInfo | null }) 
       announce('Pago recibido. Todo pagado, gracias.');
     } else if (quote.paid > before.paid) {
       announce(`Recibimos ${formatMoney(quote.paid - before.paid)}. ${statusSentence(quote)}`);
+    }
+    if (before.loyalty && quote.loyalty && quote.loyalty.stamps > before.loyalty.stamps) {
+      announce(
+        quote.loyalty.rewardsAvailable > before.loyalty.rewardsAvailable
+          ? `¡Ganaste ${String(quote.loyalty.rewardPercent)} % de descuento para tu próximo trabajo!`
+          : `Ganaste un sello: llevas ${String(quote.loyalty.progress)} de ${String(quote.loyalty.goal)}.`,
+      );
     }
   }, [quote]);
 
@@ -113,6 +121,18 @@ export function Customer({ id, info }: { id: string; info: ServerInfo | null }) 
         <Timeline quote={quote} />
       </section>
 
+      {quote.loyalty && (
+        <section className="card" aria-labelledby="loyalty-title" data-testid="customer-loyalty">
+          <h2 id="loyalty-title">Tu tarjeta de cliente frecuente</h2>
+          <Stamps loyalty={quote.loyalty} />
+          <p className="muted">
+            {quote.loyalty.rewardsAvailable > 0
+              ? `Tienes ${String(quote.loyalty.rewardPercent)} % de descuento para tu próximo trabajo con nosotros.`
+              : `Cada trabajo pagado suma un sello. Al juntar ${String(quote.loyalty.goal)}, tu siguiente trabajo tiene ${String(quote.loyalty.rewardPercent)} % de descuento.`}
+          </p>
+        </section>
+      )}
+
       <section className="card" aria-labelledby="detail-title">
         <h2 id="detail-title">Detalle</h2>
         <table className="items">
@@ -134,6 +154,22 @@ export function Customer({ id, info }: { id: string; info: ServerInfo | null }) 
             ))}
           </tbody>
           <tfoot>
+            {quote.discount > 0 && (
+              <>
+                <tr>
+                  <th scope="row" colSpan={2}>
+                    Subtotal
+                  </th>
+                  <td>{formatMoney(quote.subtotal)}</td>
+                </tr>
+                <tr>
+                  <th scope="row" colSpan={2}>
+                    Descuento cliente frecuente ({quote.discountPercent} %)
+                  </th>
+                  <td>−{formatMoney(quote.discount)}</td>
+                </tr>
+              </>
+            )}
             <tr>
               <th scope="row" colSpan={2}>
                 Total

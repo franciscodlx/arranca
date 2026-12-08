@@ -15,7 +15,14 @@ export const createQuoteBody = z.object({
     .min(1)
     .max(50),
   depositPercent: z.number().int().min(1).max(100).default(50),
+  redeemReward: z.boolean().optional(),
 });
+
+export const draftQuoteBody = z.object({
+  text: z.string().trim().min(3, 'Dicta o escribe el trabajo').max(2000, 'Máximo 2000 caracteres'),
+});
+
+export const loyaltyQuery = z.object({ phone: z.string().min(10).max(20) });
 
 export const paymentRequestBody = z.object({
   channel: z.enum(['qr', 'push']),

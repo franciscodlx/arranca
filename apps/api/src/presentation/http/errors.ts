@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 import { ZodError } from 'zod';
 import {
+  DraftUnavailableError,
   InvalidSignatureError,
   MalformedNotificationError,
   NotFoundError,
@@ -16,6 +17,7 @@ const DOMAIN_STATUS: Record<DomainError['code'], number> = {
   INVALID_QUOTE: 422,
   NOTHING_TO_CHARGE: 409,
   QUOTE_NOT_PAYABLE: 409,
+  NO_REWARD_AVAILABLE: 409,
 };
 
 export function errorHandler(logger: Logger) {
@@ -39,6 +41,17 @@ export function errorHandler(logger: Logger) {
     } else if (error instanceof PaymentProviderError) {
       logger.error({ status: error.status, type: error.providerType }, error.message);
       sendProviderError(res, error);
+    } else if (error instanceof DraftUnavailableError) {
+      logger.warn({ reason: error.message }, 'borrador no disponible');
+      res
+        .status(503)
+        .set('Retry-After', '10')
+        .json({
+          error: {
+            type: 'DRAFT_UNAVAILABLE',
+            message: 'No pude armar el borrador. Llena el formulario a mano.',
+          },
+        });
     } else if (error instanceof SyntaxError) {
       res.status(400).json({ error: { type: 'INVALID_JSON', message: 'JSON inválido' } });
     } else {

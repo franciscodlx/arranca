@@ -13,9 +13,11 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "demo": "tsx --env-file-if-exists=../../.env scripts/demo-flow.ts",
-    "smoke:live": "tsx --env-file-if-exists=../../.env scripts/smoke-live.ts"
+    "smoke:live": "tsx --env-file-if-exists=../../.env scripts/smoke-live.ts",
+    "draft:try": "tsx --env-file-if-exists=../../.env scripts/try-draft.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.18.0",
     "better-sqlite3": "12.4.1",
     "express": "5.3.0",
     "helmet": "8.3.0",
