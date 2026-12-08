@@ -1,21 +1,15 @@
 import type { DomainEvent } from '../../domain/events.js';
-import type { Job } from '../../domain/job.js';
-import { markRequestPaid, type PaymentRequest } from '../../domain/payment-request.js';
+import type { PaymentRequest } from '../../domain/payment-request.js';
 import type {
-  Clock,
-  CrewRoster,
   EventPublisher,
-  IdGenerator,
-  JobRepository,
   NotificationReader,
   PaymentGateway,
-  PaymentLedger,
   PaymentRequestRepository,
-  QuoteRepository,
   UnitOfWork,
   VerifiedNotification,
   WebhookInbox,
 } from '../ports.js';
+import type { PaymentApplier } from './payment-applier.js';
 
 /**
  * Resultado de procesar una entrega:
@@ -36,29 +30,25 @@ export interface NotificationResult {
 export interface HandlePaymentNotificationDeps {
   reader: NotificationReader;
   gateway: PaymentGateway;
-  quotes: QuoteRepository;
   requests: PaymentRequestRepository;
-  jobs: JobRepository;
-  ledger: PaymentLedger;
   inbox: WebhookInbox;
   uow: UnitOfWork;
   publisher: EventPublisher;
-  roster: CrewRoster;
-  ids: IdGenerator;
-  clock: Clock;
+  applier: PaymentApplier;
   /** Re-consultar la transacción en Pey antes de cumplir (ADR 0002). */
   confirmWithProvider: boolean;
 }
+
+type PaymentNotification = Extract<VerifiedNotification, { kind: 'payment_received' }>;
 
 /**
  * El corazón del reto: «confirma el pago en el servidor y evita cumplir dos veces el mismo cargo».
  *
  * 1. Autentica la firma (Standard Webhooks) sobre el cuerpo crudo.
  * 2. Deduplica por webhook-id (bandeja de entrada).
- * 3. Confirma la transacción contra la API de Pey (opcional, activado en producción).
- * 4. En UNA transacción: registra el cargo (PK = transactionId), aplica el pago a la cotización,
- *    crea el trabajo y activa la cuadrilla si el anticipo quedó cubierto.
- * 5. Publica los hechos solo después de confirmar (las pantallas en vivo nunca ven algo que se revirtió).
+ * 3. Confirma la transacción contra la API de Pey (activado por defecto).
+ * 4. En UNA transacción aplica el pago con PaymentApplier (libro por transactionId, trabajo único).
+ * 5. Publica los hechos solo después del commit.
  */
 export class HandlePaymentNotification {
   constructor(private readonly deps: HandlePaymentNotificationDeps) {}
@@ -84,74 +74,27 @@ export class HandlePaymentNotification {
       amount = tx.amount;
     }
 
-    const result = uow.run(() => this.apply({ ...notification, amount }));
+    const result = uow.run((): NotificationResult => {
+      // Re-chequeo dentro de la transacción: dos entregas simultáneas no pasan ambas.
+      if (inbox.has(notification.deliveryId)) return { outcome: 'duplicate', events: [] };
+      const request = this.match(notification);
+      const applied = request
+        ? this.deps.applier.apply(request, {
+            transactionId: notification.transactionId,
+            amount,
+            channel: notification.channel,
+            paidAt: notification.paidAt,
+          })
+        : { outcome: 'unmatched' as const, events: [] };
+      inbox.record(notification.deliveryId, notification.eventType, applied.outcome);
+      return applied;
+    });
     this.deps.publisher.publish(result.events);
     return result;
   }
 
-  private apply(n: Extract<VerifiedNotification, { kind: 'payment_received' }>): NotificationResult {
-    const { inbox, ledger, quotes, requests, jobs, roster, ids, clock } = this.deps;
-
-    // Re-chequeo dentro de la transacción: dos entregas simultáneas no pasan ambas.
-    if (inbox.has(n.deliveryId)) return { outcome: 'duplicate', events: [] };
-
-    const request = this.match(n);
-    if (!request) {
-      inbox.record(n.deliveryId, n.eventType, 'unmatched');
-      return { outcome: 'unmatched', events: [] };
-    }
-    const quote = quotes.findById(request.quoteId);
-    if (!quote) {
-      inbox.record(n.deliveryId, n.eventType, 'unmatched');
-      return { outcome: 'unmatched', events: [] };
-    }
-
-    const fresh = ledger.recordOnce({
-      transactionId: n.transactionId,
-      quoteId: quote.id,
-      amount: n.amount,
-      channel: n.channel,
-    });
-    const events = fresh
-      ? quote.applyPayment({
-          transactionId: n.transactionId,
-          amount: n.amount,
-          channel: n.channel,
-          paidAt: n.paidAt,
-        })
-      : [];
-    if (events.length === 0) {
-      inbox.record(n.deliveryId, n.eventType, 'duplicate');
-      return { outcome: 'duplicate', quoteId: quote.id, events: [] };
-    }
-
-    if (events.some((e) => e.type === 'WorkStarted') && !jobs.findByQuoteId(quote.id)) {
-      const job: Job = {
-        id: ids.newId(),
-        quoteId: quote.id,
-        crew: roster.next(),
-        title: quote.title,
-        customerName: quote.customerName,
-        dispatchedAt: clock.now(),
-      };
-      jobs.insert(job);
-      events.push({
-        type: 'JobDispatched',
-        quoteId: quote.id,
-        jobId: job.id,
-        crew: job.crew,
-        occurredAt: job.dispatchedAt,
-      });
-    }
-
-    quotes.save(quote);
-    requests.save(markRequestPaid(request));
-    inbox.record(n.deliveryId, n.eventType, 'applied');
-    return { outcome: 'applied', quoteId: quote.id, events };
-  }
-
   /** Casa el pago con nuestro cobro: primero por metadata propia, luego por las referencias de Pey. */
-  private match(n: Extract<VerifiedNotification, { kind: 'payment_received' }>): PaymentRequest | null {
+  private match(n: PaymentNotification): PaymentRequest | null {
     const { requests } = this.deps;
     const byMetadata = n.externalMetadata['paymentRequestId'];
     const candidate =

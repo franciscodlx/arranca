@@ -9,13 +9,30 @@ const transactionResponse = z.object({
   id: z.string(),
   status: z.enum(['PENDING', 'PAID']),
   amount: z.number(),
+  datePaid: z.number().int().optional(),
   amountBreakdown: z.object({ base: z.number() }).loose().optional(),
   metadata: z
     .object({ externalMetadata: z.record(z.string(), z.unknown()).optional() })
     .loose()
     .optional(),
 });
+const qrTransactionsResponse = z.object({ items: z.array(transactionResponse) });
 const errorResponse = z.object({ error: z.object({ message: z.string(), type: z.string() }).loose() });
+
+function toConfirmed(tx: z.infer<typeof transactionResponse>): ConfirmedTransaction {
+  const external: Record<string, string> = {};
+  for (const [k, v] of Object.entries(tx.metadata?.externalMetadata ?? {})) {
+    external[k] = typeof v === 'string' ? v : JSON.stringify(v);
+  }
+  return {
+    id: tx.id,
+    status: tx.status,
+    // base = lo que recibe el negocio; amount puede incluir la comisión que pagó el cliente.
+    amount: Money.fromPesos(tx.amountBreakdown?.base ?? tx.amount),
+    ...(tx.datePaid ? { paidAt: new Date(tx.datePaid * 1000) } : {}),
+    externalMetadata: external,
+  };
+}
 
 export interface PeyHttpGatewayOptions {
   baseUrl: string;
@@ -61,16 +78,18 @@ export class PeyHttpGateway implements PaymentGateway {
   async getTransaction(transactionId: string): Promise<ConfirmedTransaction | null> {
     const body = await this.call('GET', `/transaction/${encodeURIComponent(transactionId)}`, undefined, true);
     if (body === null) return null;
-    const tx = transactionResponse.parse(body);
-    const external: Record<string, string> = {};
-    for (const [k, v] of Object.entries(tx.metadata?.externalMetadata ?? {})) external[k] = String(v);
-    return {
-      id: tx.id,
-      status: tx.status,
-      // base = lo que recibe el negocio; amount puede incluir la comisión que pagó el cliente.
-      amount: Money.fromPesos(tx.amountBreakdown?.base ?? tx.amount),
-      externalMetadata: external,
-    };
+    return toConfirmed(transactionResponse.parse(body));
+  }
+
+  async listQrTransactions(codiQrId: string): Promise<ConfirmedTransaction[]> {
+    const body = await this.call(
+      'GET',
+      `/transaction/codi/qr/${encodeURIComponent(codiQrId)}`,
+      undefined,
+      true,
+    );
+    if (body === null) return [];
+    return qrTransactionsResponse.parse(body).items.map(toConfirmed);
   }
 
   private async call(

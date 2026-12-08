@@ -56,6 +56,12 @@ export interface ServerInfo {
   businessName: string;
 }
 
+export interface PaymentDiagnostics {
+  mode: 'simulator' | 'live';
+  deliveries: { deliveryId: string; eventType: string; outcome: string; receivedAt: string }[];
+  lastReconcile: { at: string; checked: number; applied: number; failed: number } | null;
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -105,6 +111,12 @@ export const api = {
       admin: true,
     }),
   jobs: () => request<{ jobs: JobView[] }>('/api/jobs', { admin: true }),
+  paymentDiagnostics: () => request<PaymentDiagnostics>('/api/ops/payments', { admin: true }),
+  reconcile: () =>
+    request<{ checked: number; applied: number; failed: number }>('/api/ops/reconcile', {
+      method: 'POST',
+      admin: true,
+    }),
   quote: (id: string) => request<QuoteView>(`/api/quotes/${encodeURIComponent(id)}`),
   requestPayment: (id: string, channel: 'qr' | 'push', phone?: string) =>
     request<PaymentRequestView>(`/api/quotes/${encodeURIComponent(id)}/payment-requests`, {

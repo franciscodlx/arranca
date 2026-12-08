@@ -79,6 +79,8 @@ producción con montos de $1.
 | POST   | `/api/quotes/:id/payment-requests` | cliente           | `{ "channel": "qr" }` o `{ "channel": "push", "phone": "…" }`. |
 | GET    | `/api/quotes/:id/stream`           | cliente           | SSE: la pantalla cambia sola cuando llega el pago.             |
 | POST   | `/webhooks/pey`                    | Pey               | Webhook firmado (Standard Webhooks).                           |
+| GET    | `/api/ops/payments`                | negocio           | Últimas entregas del webhook y última conciliación.            |
+| POST   | `/api/ops/reconcile`               | negocio           | Concilia ya: pregunta a Pey por los cobros pendientes.         |
 | POST   | `/dev/pey/simulate`                | solo en simulador | «Paga» un cobro: `{ paymentRequestId, amount?, deliveries? }`. |
 | GET    | `/healthz`                         | —                 | Estado y modo.                                                 |
 
@@ -86,6 +88,7 @@ producción con montos de $1.
 
 ```bash
 pnpm check            # tipos + lint (fronteras de capas) + prettier + pruebas unitarias/integración
+pnpm smoke:live       # producción sin mover dinero: túnel, webhook, SSE, CSP y entregas recientes
 pnpm e2e              # Playwright: recorrido real, validación y axe WCAG 2.2 AA (escritorio y celular, claro y oscuro)
 pnpm --filter @arranca/api test:coverage
 ```
@@ -98,10 +101,10 @@ pnpm --filter @arranca/api test:coverage
 
 ## Roadmap por iteraciones
 
-| #   | Iteración                       | Contenido                                                                                                                                                                                                   | Estado    |
-| --- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
-| 1   | Núcleo y cobro verificable      | Dominio (dinero en centavos, máquina de estados), casos de uso, adaptador de Pey (QR, notificación, confirmación), Standard Webhooks, simulador, SQLite, SSE, 59 pruebas. ADR 0001–0005.                    | ✅ hecha  |
-| 2   | Experiencia accesible y homelab | Web React (negocio, cliente con QR y «cóbrame en mi celular», tablero en vivo), lectura en voz alta, WhatsApp, Playwright + axe (22 E2E), imagen Docker y `deploy/deploy.sh` para nitro-lab. ADR 0006–0007. | ✅ hecha  |
-| 3   | Dinero real y CI                | Webhook registrado en Pey, cargo real de $1, ajustes por lo que muestren los Webhook Logs, stub de CI en el hub `ci/` (check + e2e).                                                                        | siguiente |
-| 4   | IA: cotizar hablando            | Dictas «cambiar calentador de 6 litros, 3200 más 800 de instalación» y Claude arma los conceptos (salida estructurada). Lealtad: sellos por trabajo pagado.                                                 | pendiente |
-| 5   | Pulido de demo                  | Guion de 3 minutos, métricas (tiempo de pago a arranque), modo presentador.                                                                                                                                 | pendiente |
+| #   | Iteración                       | Contenido                                                                                                                                                                                                                                                             | Estado                               |
+| --- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| 1   | Núcleo y cobro verificable      | Dominio (dinero en centavos, máquina de estados), casos de uso, adaptador de Pey (QR, notificación, confirmación), Standard Webhooks, simulador, SQLite, SSE, 59 pruebas. ADR 0001–0005.                                                                              | ✅ hecha                             |
+| 2   | Experiencia accesible y homelab | Web React (negocio, cliente con QR y «cóbrame en mi celular», tablero en vivo), lectura en voz alta, WhatsApp, Playwright + axe (22 E2E), imagen Docker y `deploy/deploy.sh` para nitro-lab. ADR 0006–0007.                                                           | ✅ hecha                             |
+| 3   | Dinero real, conciliación y CI  | Conciliación con Pey si el webhook se pierde (`GET /transaction`, `/transaction/codi/qr`), panel «Notificaciones del banco» y «Conciliar ahora», vigencia del cobro visible, `pnpm smoke:live` contra producción, stub de CI en `franciscodlx/ci-projects`. ADR 0008. | ✅ hecha (falta el cargo real de $1) |
+| 4   | IA: cotizar hablando            | Dictas «cambiar calentador de 6 litros, 3200 más 800 de instalación» y Claude arma los conceptos (salida estructurada). Lealtad: sellos por trabajo pagado.                                                                                                           | pendiente                            |
+| 5   | Pulido de demo                  | Guion de 3 minutos, métricas (tiempo de pago a arranque), modo presentador.                                                                                                                                                                                           | pendiente                            |

@@ -19,6 +19,9 @@ const schema = z
     CREWS: z.string().default('Cuadrilla Norte,Cuadrilla Centro,Cuadrilla Sur'),
     PAYMENT_EXPIRATION_SECONDS: z.coerce.number().int().min(360).default(900),
     MAX_REQUESTS_PER_QUOTE: z.coerce.number().int().min(1).default(10),
+    // 0 desactiva la conciliación periódica (sigue disponible el botón «Conciliar ahora»).
+    RECONCILE_INTERVAL_SECONDS: z.coerce.number().int().min(0).default(30),
+    RECONCILE_GRACE_SECONDS: z.coerce.number().int().min(0).default(600),
     LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
     LOG_PRETTY: boolish.default(false),
     WEB_DIST: z.string().optional(),
@@ -53,6 +56,8 @@ export interface AppConfig {
   crews: string[];
   paymentExpirationSeconds: number;
   maxRequestsPerQuote: number;
+  reconcileIntervalSeconds: number;
+  reconcileGraceSeconds: number;
   logLevel: 'debug' | 'info' | 'warn' | 'error';
   logPretty: boolean;
   webDist?: string;
@@ -81,6 +86,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       .filter(Boolean),
     paymentExpirationSeconds: e.PAYMENT_EXPIRATION_SECONDS,
     maxRequestsPerQuote: e.MAX_REQUESTS_PER_QUOTE,
+    reconcileIntervalSeconds: e.RECONCILE_INTERVAL_SECONDS,
+    reconcileGraceSeconds: e.RECONCILE_GRACE_SECONDS,
     logLevel: e.LOG_LEVEL,
     logPretty: e.LOG_PRETTY,
     ...(e.WEB_DIST ? { webDist: resolve(e.WEB_DIST) } : {}),

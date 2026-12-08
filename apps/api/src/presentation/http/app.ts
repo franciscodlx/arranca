@@ -4,6 +4,7 @@ import type { EventStream } from '../../application/ports.js';
 import type { CreateQuote } from '../../application/use-cases/create-quote.js';
 import type { HandlePaymentNotification } from '../../application/use-cases/handle-payment-notification.js';
 import type { ListJobs } from '../../application/use-cases/list-jobs.js';
+import type { GetPaymentDiagnostics } from '../../application/use-cases/payment-diagnostics.js';
 import type { GetQuoteView } from '../../application/use-cases/quote-view.js';
 import { toPaymentRequestView } from '../../application/use-cases/quote-view.js';
 import type { RequestPayment } from '../../application/use-cases/request-payment.js';
@@ -23,6 +24,8 @@ export interface HttpDeps {
   createQuote: CreateQuote;
   requestPayment: RequestPayment;
   handleNotification: HandlePaymentNotification;
+  reconcile: () => Promise<{ checked: number; applied: number; failed: number }>;
+  diagnostics: GetPaymentDiagnostics;
   getQuoteView: GetQuoteView;
   listJobs: ListJobs;
   events: EventStream;
@@ -94,6 +97,15 @@ export function createHttpApp(deps: HttpDeps): Express {
 
   app.get('/api/jobs', admin, (_req, res) => {
     res.json({ jobs: deps.listJobs.execute() });
+  });
+
+  // ── Diagnóstico: ¿están llegando las notificaciones del banco? ──
+  app.get('/api/ops/payments', admin, (_req, res) => {
+    res.json({ mode: deps.simulate ? 'simulator' : 'live', ...deps.diagnostics.execute() });
+  });
+
+  app.post('/api/ops/reconcile', admin, async (_req, res) => {
+    res.json(await deps.reconcile());
   });
 
   app.get('/api/board/stream', admin, (req, res) => {

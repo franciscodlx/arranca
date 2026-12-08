@@ -17,7 +17,10 @@ export interface SimulatedPayment {
   ref: string;
   /** Monto que paga el cliente; por defecto el del cobro. Útil para pagos parciales. */
   amount?: number;
-  /** Cuántas veces se entrega el MISMO webhook (para demostrar la deduplicación). */
+  /**
+   * Cuántas veces se entrega el MISMO webhook: >1 demuestra la deduplicación; 0 simula un
+   * webhook perdido (el pago existe en Pey y solo la conciliación lo encuentra).
+   */
   deliveries?: number;
 }
 
@@ -29,6 +32,7 @@ export interface SimulatedPayment {
 export class PeySimulator implements PaymentGateway {
   private readonly issued = new Map<string, IssuedCharge>();
   private readonly paid = new Map<string, ConfirmedTransaction>();
+  private readonly qrPayments = new Map<string, ConfirmedTransaction[]>();
 
   constructor(
     private readonly signer: StandardWebhooks,
@@ -61,6 +65,10 @@ export class PeySimulator implements PaymentGateway {
     return Promise.resolve(this.paid.get(transactionId) ?? null);
   }
 
+  listQrTransactions(codiQrId: string): Promise<ConfirmedTransaction[]> {
+    return Promise.resolve(this.qrPayments.get(codiQrId) ?? []);
+  }
+
   /** Simula que el cliente pagó desde su app bancaria. Devuelve los HTTP status de cada entrega. */
   async pay(payment: SimulatedPayment): Promise<{ transactionId: string; statuses: number[] }> {
     const issued = this.issued.get(payment.ref);
@@ -87,12 +95,17 @@ export class PeySimulator implements PaymentGateway {
         externalMetadata: issued.charge.metadata,
       },
     });
-    this.paid.set(transactionId, {
+    const confirmed: ConfirmedTransaction = {
       id: transactionId,
       status: 'PAID',
       amount: Money.fromPesos(amount),
+      paidAt: now,
       externalMetadata: issued.charge.metadata,
-    });
+    };
+    this.paid.set(transactionId, confirmed);
+    if (issued.codiQrId) {
+      this.qrPayments.set(issued.codiQrId, [confirmed, ...(this.qrPayments.get(issued.codiQrId) ?? [])]);
+    }
 
     const webhookId = `msg_${randomUUID()}`;
     const timestamp = Math.floor(now.getTime() / 1000);

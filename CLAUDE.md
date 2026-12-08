@@ -11,7 +11,8 @@ activada y pantalla del cliente en vivo. Guía de usuario: `README.md`. Arquitec
 - **Dinero real:** `PEY_MODE=live` cobra de verdad (Pey no tiene sandbox). No ejecutes cobros live sin que el usuario lo pida. Para todo lo demás usa el simulador.
 - **Capas:** domain ← application ← (infrastructure | presentation) ← main. ESLint lo hace cumplir; no lo desactives.
 - **Dinero en centavos** (`Money`) dentro del dominio. A pesos con decimales solo en los bordes (Pey, HTTP).
-- **Idempotencia** (ADR 0002): cualquier efecto nuevo de un pago se escribe dentro de la `UnitOfWork` de `HandlePaymentNotification` y se publica después del commit.
+- **Idempotencia** (ADR 0002/0008): cualquier efecto nuevo de un pago va en `PaymentApplier` (lo usan el webhook y la conciliación), dentro de la `UnitOfWork`, y se publica después del commit.
+- **Producción:** `pnpm smoke:live` es de solo lectura y se puede correr. Para consultar la base de nitro-lab, envía un script a `docker compose exec -T app node -` y saca solo conteos y estados, nunca datos de clientes.
 
 ## Comandos (desde la raíz)
 

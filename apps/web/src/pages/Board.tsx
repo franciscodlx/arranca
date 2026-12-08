@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api, ApiError, type JobView } from '../api';
 import { AdminGate } from '../components/AdminGate';
 import { Layout } from '../components/Layout';
+import { PaymentHealth } from '../components/PaymentHealth';
 import { useAdminSession } from '../lib/admin-session';
 import { announce } from '../lib/announcer';
 import { formatMoney, formatTime } from '../lib/format';
@@ -47,6 +48,7 @@ function JobBoard() {
   const [fresh, setFresh] = useState<string | null>(null);
   const [activity, setActivity] = useState<ActivityItem[]>([]);
   const [live, setLive] = useState(false);
+  const [healthKey, setHealthKey] = useState(0);
   const [denied, setDenied] = useState(false);
   const { reject } = useAdminSession();
 
@@ -80,6 +82,7 @@ function JobBoard() {
       },
       domain: (data) => {
         const e = data as DomainEvent;
+        if (e.type === 'PaymentReceived') setHealthKey((k) => k + 1);
         const text = describe(e);
         if (text)
           setActivity((prev) =>
@@ -124,6 +127,7 @@ function JobBoard() {
           </ol>
         )}
       </section>
+      <PaymentHealth refreshKey={healthKey} />
       <aside className="card" aria-labelledby="activity-title">
         <h2 id="activity-title">Actividad del banco</h2>
         {activity.length === 0 ? (

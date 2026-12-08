@@ -74,10 +74,17 @@ el token tiene menos de 16 caracteres. Revisa con
 
 ## 5. Probar las notificaciones del banco antes de la demo
 
-1. Crea una cotización de **$2** con anticipo del 50 % y paga **$1** con el QR desde tu app bancaria.
-2. Espera a que en el cliente aparezca «¡Tu trabajo arrancó!» y en el tablero la cuadrilla.
-3. En portal.pey.mx → engrane → **Webhook Logs** debe verse la entrega con respuesta `200 {"outcome":"applied"}`.
-4. Si Pey reintenta, las entregas siguientes deben responder `duplicate`.
+0. `pnpm smoke:live` desde tu Mac. Comprueba sin mover dinero que el webhook llega a la app a
+   través de Cloudflare, que el SSE no se queda en un buffer y que la CSP está puesta.
+1. Abre `/tablero` en una pestaña: ahí está el panel **Notificaciones del banco**.
+2. Crea una cotización de **$2** con anticipo del 50 % y paga **$1** con el QR desde tu app bancaria.
+3. Espera a que en el cliente aparezca «¡Tu trabajo arrancó!» y en el tablero la cuadrilla, con
+   «Pago por QR → ✓ aplicado» en el panel.
+4. En portal.pey.mx → engrane → **Webhook Logs** debe verse la entrega con respuesta `200 {"outcome":"applied"}`.
+   Si Pey reintenta, las entregas siguientes deben responder `duplicate`.
+5. Si el panel no muestra la entrega pero el banco sí cobró, pulsa **Conciliar ahora**. Si así
+   arranca, el problema está en la entrega del webhook (tabla de abajo); el cobro está bien.
+   La conciliación también corre sola cada 30 s (ADR 0008).
 
 Diagnóstico rápido:
 

@@ -37,6 +37,8 @@ export default defineConfig({
       WEB_DIST: '../web/dist',
       BUSINESS_NAME: 'Plomería Lupe',
       LOG_LEVEL: 'warn',
+      // Las pruebas disparan la conciliación a mano (botón «Conciliar ahora»).
+      RECONCILE_INTERVAL_SECONDS: '0',
     },
   },
 });

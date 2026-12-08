@@ -88,3 +88,34 @@ describe('PeyHttpGateway', () => {
     await expect(gateway.createQr(charge)).rejects.toThrow(/ECONNRESET/);
   });
 });
+
+describe('PeyHttpGateway · conciliación', () => {
+  it('lista los pagos de un QR con monto base y fecha de pago', async () => {
+    const { fetchImpl, gateway } = gatewayWith(200, {
+      items: [
+        {
+          id: 'TX2',
+          status: 'PAID',
+          amount: 51.25,
+          amountBreakdown: { base: 50, tip: 0, fee: 1.25 },
+          datePaid: 1796000000,
+        },
+        { id: 'TX1', status: 'PENDING', amount: 50 },
+      ],
+      nextToken: null,
+    });
+    const txs = await gateway.listQrTransactions('IDC 1');
+    expect(sentRequest(fetchImpl).url).toBe('https://api.test/transaction/codi/qr/IDC%201');
+    expect(txs.map((t) => [t.id, t.status, t.amount.toPesos()])).toEqual([
+      ['TX2', 'PAID', 50],
+      ['TX1', 'PENDING', 50],
+    ]);
+    expect(txs[0]?.paidAt).toEqual(new Date(1796000000 * 1000));
+    expect(txs[1]?.paidAt).toBeUndefined();
+  });
+
+  it('un QR sin transacciones (404) es una lista vacía', async () => {
+    const { gateway } = gatewayWith(404, { error: { message: 'no', type: 'NOT_FOUND' } });
+    await expect(gateway.listQrTransactions('IDC')).resolves.toEqual([]);
+  });
+});

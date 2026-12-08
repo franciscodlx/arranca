@@ -9,7 +9,17 @@ const logger = pino({
   redact: ['req.headers.authorization', '*.apiKey', '*.peyApiKey', '*.peyWebhookSecret', '*.adminToken'],
 });
 
-const { app, db } = buildContainer(config, logger);
+const { app, db, reconcile } = buildContainer(config, logger);
+
+// Red de seguridad del webhook (ADR 0008): pregunta a Pey por los cobros pendientes.
+const reconcileTimer =
+  config.reconcileIntervalSeconds > 0
+    ? setInterval(() => {
+        reconcile().catch((err: unknown) => {
+          logger.error({ err }, 'conciliación falló');
+        });
+      }, config.reconcileIntervalSeconds * 1000)
+    : undefined;
 const server = app.listen(config.port, () => {
   logger.info(
     {
@@ -29,6 +39,7 @@ const server = app.listen(config.port, () => {
 
 function shutdown(signal: string) {
   logger.info({ signal }, 'apagando');
+  clearInterval(reconcileTimer);
   server.close(() => {
     db.close();
     process.exit(0);

@@ -221,6 +221,7 @@ describe('Recorrido completo: cotización → anticipo CoDi → trabajo arrancad
     const fake: PaymentGateway = {
       createQr: () => Promise.resolve({ codiQrId: 'IDC-1', qrString: 'qr' }),
       sendPushNotification: () => Promise.reject(new Error('no aplica')),
+      listQrTransactions: () => Promise.resolve([]),
       getTransaction: (id): Promise<ConfirmedTransaction | null> =>
         Promise.resolve({
           id,

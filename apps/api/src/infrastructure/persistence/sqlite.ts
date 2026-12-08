@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import Database from 'better-sqlite3';
 import type {
+  WebhookDelivery,
   JobRepository,
   PaymentLedger,
   PaymentRequestRepository,
@@ -178,6 +179,17 @@ export class SqlitePaymentRequestRepository implements PaymentRequestRepository 
     );
   }
 
+  listPendingSince(cutoff: Date): PaymentRequest[] {
+    const rows = this.db
+      .prepare(
+        `SELECT snapshot FROM payment_requests
+         WHERE status = 'PENDING' AND json_extract(snapshot, '$.expiresAt') >= ?
+         ORDER BY created_at`,
+      )
+      .all(cutoff.toISOString()) as RequestRow[];
+    return rows.flatMap((row) => toRequest(row) ?? []);
+  }
+
   listByQuote(quoteId: string): PaymentRequest[] {
     const rows = this.db
       .prepare('SELECT snapshot FROM payment_requests WHERE quote_id = ? ORDER BY created_at, rowid')
@@ -258,5 +270,19 @@ export class SqliteWebhookInbox implements WebhookInbox {
          ON CONFLICT(delivery_id) DO NOTHING`,
       )
       .run(deliveryId, eventType, outcome, new Date().toISOString());
+  }
+
+  recent(limit: number): WebhookDelivery[] {
+    const rows = this.db
+      .prepare(
+        'SELECT delivery_id, event_type, outcome, received_at FROM webhook_inbox ORDER BY received_at DESC, rowid DESC LIMIT ?',
+      )
+      .all(limit) as { delivery_id: string; event_type: string; outcome: string; received_at: string }[];
+    return rows.map((r) => ({
+      deliveryId: r.delivery_id,
+      eventType: r.event_type,
+      outcome: r.outcome,
+      receivedAt: r.received_at,
+    }));
   }
 }

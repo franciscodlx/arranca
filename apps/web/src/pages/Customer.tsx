@@ -1,5 +1,6 @@
-import { type SubmitEvent, useEffect, useRef, useState } from 'react';
+import { type SubmitEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { api, type PaymentRequestView, type QuoteView, type ServerInfo } from '../api';
+import { Countdown } from '../components/Countdown';
 import { Layout } from '../components/Layout';
 import { Qr } from '../components/Qr';
 import { Timeline } from '../components/Timeline';
@@ -158,6 +159,10 @@ function PaySection({ quote, simulator }: { quote: QuoteView; simulator: boolean
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const label = quote.due.purpose === 'DEPOSIT' ? 'anticipo' : 'saldo';
+  const expire = useCallback(() => {
+    setRequest(null);
+    announce('El cobro venció. Genera uno nuevo para pagar.');
+  }, []);
 
   const charge = async (channel: 'qr' | 'push', phone?: string) => {
     setBusy(true);
@@ -208,6 +213,7 @@ function PaySection({ quote, simulator }: { quote: QuoteView; simulator: boolean
               {request.phoneMasked}. Ábrela en tu app del banco y acepta.
             </p>
           )}
+          <Countdown until={request.expiresAt} onExpire={expire} />
           <p className="muted">Esta pantalla se actualiza sola en cuanto el banco confirme.</p>
           {simulator && (
             <button

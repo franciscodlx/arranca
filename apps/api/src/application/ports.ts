@@ -18,6 +18,8 @@ export interface PaymentRequestRepository {
   findByCodiQrId(codiQrId: string): PaymentRequest | null;
   findByProviderTransactionId(transactionId: string): PaymentRequest | null;
   listByQuote(quoteId: string): PaymentRequest[];
+  /** Cobros sin pagar cuya vigencia (más un margen) aún no vence: candidatos a conciliar. */
+  listPendingSince(cutoff: Date): PaymentRequest[];
 }
 
 export interface JobRepository {
@@ -42,6 +44,14 @@ export interface PaymentLedger {
 export interface WebhookInbox {
   has(deliveryId: string): boolean;
   record(deliveryId: string, eventType: string, outcome: string): void;
+  recent(limit: number): WebhookDelivery[];
+}
+
+export interface WebhookDelivery {
+  deliveryId: string;
+  eventType: string;
+  outcome: string;
+  receivedAt: string;
 }
 
 export interface UnitOfWork {
@@ -64,6 +74,8 @@ export interface ConfirmedTransaction {
   status: 'PENDING' | 'PAID';
   /** Monto base que recibe el negocio (sin la comisión que pagó el cliente). */
   amount: Money;
+  /** Solo presente si ya se pagó. */
+  paidAt?: Date;
   externalMetadata: Record<string, string>;
 }
 
@@ -73,6 +85,8 @@ export interface PaymentGateway {
     charge: CodiCharge & { phone: string },
   ): Promise<{ transactionId: string; codiId: string }>;
   getTransaction(transactionId: string): Promise<ConfirmedTransaction | null>;
+  /** Pagos más recientes de un QR (primera página de GET /transaction/codi/qr/{IDC}). */
+  listQrTransactions(codiQrId: string): Promise<ConfirmedTransaction[]>;
 }
 
 /** Notificación del proveedor ya autenticada (firma válida) y traducida al lenguaje de la app. */

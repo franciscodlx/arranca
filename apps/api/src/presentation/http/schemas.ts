@@ -25,5 +25,5 @@ export const paymentRequestBody = z.object({
 export const simulateBody = z.object({
   paymentRequestId: z.string().min(1),
   amount: z.number().positive().optional(),
-  deliveries: z.number().int().min(1).max(5).optional(),
+  deliveries: z.number().int().min(0).max(5).optional(),
 });

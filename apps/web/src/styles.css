@@ -592,3 +592,13 @@ button.simulate {
     color: HighlightText;
   }
 }
+
+.badge {
+  display: inline-block;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  border: 2px solid var(--color-brand);
+  color: var(--color-brand);
+  font-weight: 700;
+  font-size: 0.9rem;
+}

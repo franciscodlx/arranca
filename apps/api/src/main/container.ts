@@ -1,6 +1,9 @@
 import type { Clock, IdGenerator, PaymentGateway } from '../application/ports.js';
 import { CreateQuote } from '../application/use-cases/create-quote.js';
 import { HandlePaymentNotification } from '../application/use-cases/handle-payment-notification.js';
+import { PaymentApplier } from '../application/use-cases/payment-applier.js';
+import { GetPaymentDiagnostics } from '../application/use-cases/payment-diagnostics.js';
+import { ReconcilePayments } from '../application/use-cases/reconcile-payments.js';
 import { ListJobs } from '../application/use-cases/list-jobs.js';
 import { GetQuoteView } from '../application/use-cases/quote-view.js';
 import { RequestPayment } from '../application/use-cases/request-payment.js';
@@ -66,21 +69,46 @@ export function buildContainer(config: AppConfig, logger: Logger, overrides: Con
     simulator ??
     new PeyHttpGateway({ baseUrl: config.peyBaseUrl, apiKey: config.peyApiKey });
 
-  const handleNotification = new HandlePaymentNotification({
-    reader: new PeyNotificationReader(signer, () => clock.now()),
-    gateway,
+  const uow = new SqliteUnitOfWork(db);
+  const inbox = new SqliteWebhookInbox(db);
+  const applier = new PaymentApplier({
     quotes,
     requests,
     jobs,
     ledger: new SqlitePaymentLedger(db),
-    inbox: new SqliteWebhookInbox(db),
-    uow: new SqliteUnitOfWork(db),
-    publisher: bus,
     roster: new RoundRobinRoster(config.crews),
     ids,
     clock,
+  });
+  const handleNotification = new HandlePaymentNotification({
+    reader: new PeyNotificationReader(signer, () => clock.now()),
+    gateway,
+    requests,
+    inbox,
+    uow,
+    publisher: bus,
+    applier,
     confirmWithProvider: config.confirmTransactions,
   });
+  const diagnostics = new GetPaymentDiagnostics(inbox);
+  const reconcile = new ReconcilePayments({
+    gateway,
+    requests,
+    uow,
+    publisher: bus,
+    applier,
+    clock,
+    graceSeconds: config.reconcileGraceSeconds,
+    onError: (request, err) => {
+      logger.warn({ err, paymentRequestId: request.id }, 'conciliación: no se pudo consultar a Pey');
+    },
+  });
+  const runReconcile = async () => {
+    const result = await reconcile.execute();
+    diagnostics.recordReconcile(clock.now(), result);
+    if (result.applied > 0) logger.info(result, 'conciliación aplicó pagos que no llegaron por webhook');
+    return result;
+  };
 
   const simulate: SimulatePayment | undefined = simulator
     ? async ({ paymentRequestId, amount, deliveries }) => {
@@ -103,6 +131,8 @@ export function buildContainer(config: AppConfig, logger: Logger, overrides: Con
       maxRequestsPerQuote: config.maxRequestsPerQuote,
     }),
     handleNotification,
+    reconcile: runReconcile,
+    diagnostics,
     getQuoteView: new GetQuoteView(quotes, requests, jobs, clock),
     listJobs: new ListJobs(jobs),
     events: bus,
@@ -114,5 +144,5 @@ export function buildContainer(config: AppConfig, logger: Logger, overrides: Con
     ...(config.webDist ? { staticDir: config.webDist } : {}),
   });
 
-  return { app, db, bus, signer, simulator };
+  return { app, db, bus, signer, simulator, reconcile: runReconcile };
 }
