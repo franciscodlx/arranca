@@ -1,8 +1,9 @@
 import { type SubmitEvent, useId, useRef, useState } from 'react';
-import { api, ApiError, type QuoteView, session } from '../api';
+import { api, ApiError, type QuoteView } from '../api';
 import { AdminGate } from '../components/AdminGate';
 import { Layout } from '../components/Layout';
 import { Qr } from '../components/Qr';
+import { useAdminSession } from '../lib/admin-session';
 import { announce } from '../lib/announcer';
 import { formatMoney, formText, previewTotals, whatsappLink } from '../lib/format';
 import { navigate } from '../lib/router';
@@ -29,6 +30,7 @@ export function Business() {
 }
 
 function QuoteForm() {
+  const { reject } = useAdminSession();
   const [items, setItems] = useState<ItemDraft[]>([emptyItem()]);
   const [deposit, setDeposit] = useState<number>(50);
   const [busy, setBusy] = useState(false);
@@ -68,7 +70,10 @@ function QuoteForm() {
       announce(`Cotización creada por ${formatMoney(res.quote.total)}. Comparte el enlace con tu cliente.`);
       requestAnimationFrame(() => resultRef.current?.focus());
     } catch (err) {
-      if (err instanceof ApiError && err.status === 401) session.clear();
+      if (err instanceof ApiError && err.status === 401) {
+        reject();
+        return;
+      }
       setError(err instanceof Error ? err.message : 'No se pudo crear la cotización');
     } finally {
       setBusy(false);

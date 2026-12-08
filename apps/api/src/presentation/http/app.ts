@@ -51,8 +51,14 @@ export function createHttpApp(deps: HttpDeps): Express {
     helmet({
       // CSP estricta: solo scripts propios; QR como data: URL. Sin upgrade-insecure-requests
       // para que funcione en http://localhost (en producción TLS lo pone Cloudflare).
+      // Cloudflare inyecta su beacon de Web Analytics en las páginas del túnel: se permite solo ese origen.
       contentSecurityPolicy: {
-        directives: { 'img-src': ["'self'", 'data:'], upgradeInsecureRequests: null },
+        directives: {
+          'img-src': ["'self'", 'data:'],
+          'script-src': ["'self'", 'https://static.cloudflareinsights.com'],
+          'connect-src': ["'self'", 'https://cloudflareinsights.com'],
+          upgradeInsecureRequests: null,
+        },
       },
     }),
   );

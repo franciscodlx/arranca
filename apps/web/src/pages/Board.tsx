@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { api, ApiError, type JobView, session } from '../api';
+import { api, ApiError, type JobView } from '../api';
 import { AdminGate } from '../components/AdminGate';
 import { Layout } from '../components/Layout';
+import { useAdminSession } from '../lib/admin-session';
 import { announce } from '../lib/announcer';
 import { formatMoney, formatTime } from '../lib/format';
 import { useEventSource } from '../lib/use-event-source';
@@ -47,6 +48,7 @@ function JobBoard() {
   const [activity, setActivity] = useState<ActivityItem[]>([]);
   const [live, setLive] = useState(false);
   const [denied, setDenied] = useState(false);
+  const { reject } = useAdminSession();
 
   useEffect(() => {
     api
@@ -56,11 +58,11 @@ function JobBoard() {
       })
       .catch((err: unknown) => {
         if (err instanceof ApiError && err.status === 401) {
-          session.clear();
           setDenied(true);
+          reject();
         }
       });
-  }, []);
+  }, [reject]);
 
   useEventSource(
     denied ? null : api.boardStreamUrl(),
@@ -90,15 +92,6 @@ function JobBoard() {
     },
     setLive,
   );
-
-  if (denied) {
-    return (
-      <section className="card narrow">
-        <h1 tabIndex={-1}>Token inválido</h1>
-        <p>Recarga la página y vuelve a escribir el token del negocio.</p>
-      </section>
-    );
-  }
 
   return (
     <>

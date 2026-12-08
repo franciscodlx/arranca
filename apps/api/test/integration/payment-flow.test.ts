@@ -310,3 +310,13 @@ describe('Bordes HTTP', () => {
     );
   });
 });
+
+describe('Cabeceras de seguridad', () => {
+  it('CSP solo permite scripts propios y el beacon de Cloudflare', async () => {
+    const res = await request(boot().app).get('/healthz');
+    const csp = String(res.headers['content-security-policy']);
+    expect(csp).toContain("script-src 'self' https://static.cloudflareinsights.com");
+    expect(csp).toContain("connect-src 'self' https://cloudflareinsights.com");
+    expect(csp).not.toContain('upgrade-insecure-requests');
+  });
+});
