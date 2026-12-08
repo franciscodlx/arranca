@@ -8,13 +8,13 @@ main ──▶ presentation ──▶ application ──▶ domain
   └────▶ infrastructure ──┘
 ```
 
-| Capa             | Carpeta                 | Contenido                                                                                                                                                                                                                                            |
-| ---------------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `domain`         | `src/domain`            | `Money` (centavos enteros), `MxPhone`, agregado `Quote` (máquina de estados, idempotencia por `transactionId` y descuento), `LoyaltyCard` (sellos idempotentes por cotización), `PaymentRequest`, `Job`, eventos.                                    |
-| `application`    | `src/application`       | Puertos (`ports.ts`) y casos de uso: `CreateQuote` (con canje de recompensa), `RequestPayment`, `HandlePaymentNotification`, `PaymentApplier`, `ReconcilePayments`, `DraftQuote` (IA con respaldo), `GetLoyaltySummary`, `GetQuoteView`, `ListJobs`. |
-| `infrastructure` | `src/infrastructure`    | `PeyHttpGateway` (API real), `PeySimulator`, `ClaudeQuoteDrafter` (SDK de Anthropic, salida estructurada), `RuleQuoteDrafter` (sin red), `StandardWebhooks`, `PeyNotificationReader`, repositorios SQLite, bus de eventos en memoria, reloj e ids.   |
-| `presentation`   | `src/presentation/http` | Express 5: rutas, validación con zod, SSE, autenticación del negocio y mapeo de errores a HTTP.                                                                                                                                                      |
-| `main`           | `src/main`              | Configuración validada y raíz de composición (`container.ts`): el único lugar que conoce todas las piezas concretas.                                                                                                                                 |
+| Capa             | Carpeta                 | Contenido                                                                                                                                                                                                                                                    |
+| ---------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `domain`         | `src/domain`            | `Money` (centavos enteros), `MxPhone`, agregado `Quote` (máquina de estados, idempotencia por `transactionId` y descuento), `LoyaltyCard` (sellos idempotentes por cotización), `PaymentRequest`, `Job`, eventos.                                            |
+| `application`    | `src/application`       | Puertos (`ports.ts`) y casos de uso: `CreateQuote` (con canje de recompensa), `RequestPayment`, `HandlePaymentNotification`, `PaymentApplier`, `ReconcilePayments`, `DraftQuote` (IA con respaldo), `GetLoyaltySummary`, `GetQuoteView`, `ListJobs`.         |
+| `infrastructure` | `src/infrastructure`    | `PeyHttpGateway` (API real), `PeySimulator`, `MuseQuoteDrafter` (Meta Model API por `fetch`, función forzada + Zod), `RuleQuoteDrafter` (sin red), `StandardWebhooks`, `PeyNotificationReader`, repositorios SQLite, bus de eventos en memoria, reloj e ids. |
+| `presentation`   | `src/presentation/http` | Express 5: rutas, validación con zod, SSE, autenticación del negocio y mapeo de errores a HTTP.                                                                                                                                                              |
+| `main`           | `src/main`              | Configuración validada y raíz de composición (`container.ts`): el único lugar que conoce todas las piezas concretas.                                                                                                                                         |
 
 ## Máquina de estados de la cotización
 
@@ -58,13 +58,13 @@ la base de datos revirtió.
 ```
 navegador: Web Speech (es-MX) ──texto──▶ POST /api/quotes/draft
                                           └─ DraftQuote
-                                               ├─ ClaudeQuoteDrafter (messages.parse + esquema Zod, effort low)
+                                               ├─ MuseQuoteDrafter (chat/completions + tool_choice, Zod, effort low)
                                                │     └─ si falla → RuleQuoteDrafter (+ nota)
                                                └─ sanitize()  ← la salida del modelo no es confiable
    borrador ──▶ llena el formulario ──▶ el negocio revisa ──▶ POST /api/quotes
 ```
 
-Ver [ADR 0009](adr/0009-cotizar-hablando-con-claude.md) y [ADR 0010](adr/0010-lealtad-propia.md).
+Ver [ADR 0009](adr/0009-cotizar-hablando-con-muse.md) y [ADR 0010](adr/0010-lealtad-propia.md).
 
 ## Persistencia
 

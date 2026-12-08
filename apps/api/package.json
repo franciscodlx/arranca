@@ -17,7 +17,6 @@
     "draft:try": "tsx --env-file-if-exists=../../.env scripts/try-draft.ts"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.18.0",
     "better-sqlite3": "12.4.1",
     "express": "5.3.0",
     "helmet": "8.3.0",

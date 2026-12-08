@@ -1,7 +1,7 @@
 import type { Clock, IdGenerator, PaymentGateway, QuoteDrafter } from '../application/ports.js';
 import { DraftQuote } from '../application/use-cases/draft-quote.js';
 import { GetLoyaltySummary } from '../application/use-cases/loyalty-summary.js';
-import { ClaudeQuoteDrafter } from '../infrastructure/ai/claude-quote-drafter.js';
+import { MuseQuoteDrafter } from '../infrastructure/ai/muse-quote-drafter.js';
 import { RuleQuoteDrafter } from '../infrastructure/ai/rule-quote-drafter.js';
 import { CreateQuote } from '../application/use-cases/create-quote.js';
 import { HandlePaymentNotification } from '../application/use-cases/handle-payment-notification.js';
@@ -38,7 +38,7 @@ export interface ContainerOverrides {
   gateway?: PaymentGateway;
   clock?: Clock;
   ids?: IdGenerator;
-  /** Redactor de borradores alternativo (pruebas: un doble de Claude). */
+  /** Redactor de borradores alternativo (pruebas: un doble de Muse). */
   drafter?: QuoteDrafter;
 }
 
@@ -124,8 +124,7 @@ export function buildContainer(config: AppConfig, logger: Logger, overrides: Con
 
   const rules = new RuleQuoteDrafter();
   const primaryDrafter: QuoteDrafter =
-    overrides.drafter ??
-    (config.quoteAi === 'claude' ? new ClaudeQuoteDrafter({ model: config.anthropicModel }) : rules);
+    overrides.drafter ?? (config.quoteAi === 'muse' ? new MuseQuoteDrafter(config.muse) : rules);
   const draftQuote = new DraftQuote(primaryDrafter, primaryDrafter === rules ? undefined : rules, (err) => {
     logger.warn({ err }, 'borrador con IA falló; se usó el lector por reglas');
   });

@@ -39,7 +39,7 @@ export default defineConfig({
       LOG_LEVEL: 'warn',
       // Las pruebas disparan la conciliación a mano (botón «Conciliar ahora»).
       RECONCILE_INTERVAL_SECONDS: '0',
-      // Borradores deterministas y sin costo: el lector por reglas, nunca Claude.
+      // Borradores deterministas y sin costo: el lector por reglas, nunca Muse.
       QUOTE_AI: 'reglas',
       LOYALTY_GOAL: '3',
     },

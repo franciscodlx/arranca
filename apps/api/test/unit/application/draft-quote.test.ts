@@ -17,7 +17,7 @@ const fixed = (name: QuoteDrafter['name'], draft: QuoteDraft): QuoteDrafter => (
   draft: () => Promise.resolve(draft),
 });
 const failing: QuoteDrafter = {
-  name: 'claude',
+  name: 'muse',
   draft: () => Promise.reject(new DraftUnavailableError('sin red')),
 };
 
@@ -57,8 +57,8 @@ describe('DraftQuote', () => {
       title: 'Pintar fachada',
       items: [{ description: 'Pintura', quantity: 1, unitPrice: 900 }],
     };
-    const r = await new DraftQuote(fixed('claude', draft), fixed('reglas', base)).execute(' pintar ');
-    expect(r.source).toBe('claude');
+    const r = await new DraftQuote(fixed('muse', draft), fixed('reglas', base)).execute(' pintar ');
+    expect(r.source).toBe('muse');
     expect(r.draft.title).toBe('Pintar fachada');
   });
 

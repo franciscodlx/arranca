@@ -155,6 +155,6 @@ export interface QuoteDraft {
 }
 
 export interface QuoteDrafter {
-  readonly name: 'claude' | 'reglas';
+  readonly name: 'muse' | 'reglas';
   draft(text: string): Promise<QuoteDraft>;
 }

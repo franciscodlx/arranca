@@ -133,7 +133,7 @@ export const api = {
       admin: true,
     }),
   draftQuote: (text: string) =>
-    request<{ draft: QuoteDraft; source: 'claude' | 'reglas' }>('/api/quotes/draft', {
+    request<{ draft: QuoteDraft; source: 'muse' | 'reglas' }>('/api/quotes/draft', {
       method: 'POST',
       body: { text },
       admin: true,

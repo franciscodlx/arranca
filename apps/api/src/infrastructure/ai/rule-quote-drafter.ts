@@ -3,7 +3,7 @@ import type { QuoteDraft, QuoteDrafter } from '../../application/ports.js';
 /**
  * Lector por reglas, sin red ni IA. Entiende dictados sencillos como
  * «cambiar calentador de 6 litros, 3200 más 800 de instalación, para Lupita 55 1234 5678, anticipo 50%».
- * Es el respaldo de Claude y lo que usan el simulador y las pruebas (deterministas y gratis).
+ * Es el respaldo de Muse y lo que usan el simulador y las pruebas (deterministas y gratis).
  */
 export class RuleQuoteDrafter implements QuoteDrafter {
   readonly name = 'reglas' as const;

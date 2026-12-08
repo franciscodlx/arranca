@@ -17,8 +17,8 @@ Al entregar, el saldo se cobra con una notificación CoDi al celular, y la cotiz
 Además:
 
 - **Cotizar hablando:** el negocio dicta «cambiar calentador de 6 litros, 3200 más 800 de
-  instalación» y Claude arma los conceptos. El negocio revisa el borrador antes de crear.
-  [ADR 0009](docs/adr/0009-cotizar-hablando-con-claude.md)
+  instalación» y Muse (Meta) arma los conceptos. El negocio revisa el borrador antes de crear.
+  [ADR 0009](docs/adr/0009-cotizar-hablando-con-muse.md)
 - **Cliente frecuente:** cada trabajo pagado suma un sello. Al juntar 5, el siguiente trabajo lleva
   10 % de descuento. El sello lo pone el pago confirmado y nunca se otorga dos veces.
   [ADR 0010](docs/adr/0010-lealtad-propia.md)
@@ -68,7 +68,7 @@ En **`.env` en la raíz del repo**. Está en `.gitignore`, así que nunca entra 
 | `PEY_WEBHOOK_SECRET` | Engrane de la API key → «URL del Webhook» → **Crear Secreto de Webhook**. Se muestra **una sola vez** (`whsec_…`): cópialo en ese momento. |
 | `ADMIN_TOKEN`        | Lo generas tú: `openssl rand -base64 24`.                                                                                                  |
 | `PEY_MODE`           | `simulator` (desarrollo) o `live` (cobros reales).                                                                                         |
-| `ANTHROPIC_API_KEY`  | Opcional (cotizar hablando con Claude). console.anthropic.com → API Keys. Sin ella, el dictado usa el lector por reglas.                   |
+| `MUSE_API_KEY`       | Opcional (cotizar hablando con Muse). dev.meta.ai → API keys. Sin ella, el dictado usa el lector por reglas.                               |
 
 **URL del webhook en el portal:** `https://arranca.franciscodlx.dev/webhooks/pey` (túnel del
 homelab nitro-lab). Pey permite un webhook por API key. Pasos completos en
@@ -83,7 +83,7 @@ producción con montos de $1.
 | Método | Ruta                               | Quién             | Qué hace                                                       |
 | ------ | ---------------------------------- | ----------------- | -------------------------------------------------------------- |
 | POST   | `/api/quotes`                      | negocio (Bearer)  | Crea la cotización y devuelve el enlace del cliente.           |
-| POST   | `/api/quotes/draft`                | negocio           | `{ "text": "…" }` → borrador para revisar (Claude o reglas).   |
+| POST   | `/api/quotes/draft`                | negocio           | `{ "text": "…" }` → borrador para revisar (Muse o reglas) .    |
 | GET    | `/api/loyalty?phone=`              | negocio           | Tarjeta de sellos del cliente.                                 |
 | GET    | `/api/jobs`                        | negocio           | Trabajos arrancados.                                           |
 | GET    | `/api/board/stream?token=`         | negocio           | SSE del tablero del equipo.                                    |
@@ -113,10 +113,10 @@ pnpm --filter @arranca/api test:coverage
 
 ## Roadmap por iteraciones
 
-| #   | Iteración                       | Contenido                                                                                                                                                                                                                                                             | Estado                               |
-| --- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
-| 1   | Núcleo y cobro verificable      | Dominio (dinero en centavos, máquina de estados), casos de uso, adaptador de Pey (QR, notificación, confirmación), Standard Webhooks, simulador, SQLite, SSE, 59 pruebas. ADR 0001–0005.                                                                              | ✅ hecha                             |
-| 2   | Experiencia accesible y homelab | Web React (negocio, cliente con QR y «cóbrame en mi celular», tablero en vivo), lectura en voz alta, WhatsApp, Playwright + axe (22 E2E), imagen Docker y `deploy/deploy.sh` para nitro-lab. ADR 0006–0007.                                                           | ✅ hecha                             |
-| 3   | Dinero real, conciliación y CI  | Conciliación con Pey si el webhook se pierde (`GET /transaction`, `/transaction/codi/qr`), panel «Notificaciones del banco» y «Conciliar ahora», vigencia del cobro visible, `pnpm smoke:live` contra producción, stub de CI en `franciscodlx/ci-projects`. ADR 0008. | ✅ hecha (falta el cargo real de $1) |
-| 4   | IA: cotizar hablando y lealtad  | Dictado por voz (Web Speech, es-MX) → Claude con salida estructurada arma el borrador, que el negocio revisa. Respaldo por reglas sin red. Tarjeta de sellos por celular: un sello por trabajo pagado y descuento en el siguiente. ADR 0009–0010.                     | ✅ hecha                             |
-| 5   | Pulido de demo                  | Guion de 3 minutos, métricas (tiempo de pago a arranque), modo presentador.                                                                                                                                                                                           | pendiente                            |
+| #   | Iteración                       | Contenido                                                                                                                                                                                                                                                              | Estado                               |
+| --- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| 1   | Núcleo y cobro verificable      | Dominio (dinero en centavos, máquina de estados), casos de uso, adaptador de Pey (QR, notificación, confirmación), Standard Webhooks, simulador, SQLite, SSE, 59 pruebas. ADR 0001–0005.                                                                               | ✅ hecha                             |
+| 2   | Experiencia accesible y homelab | Web React (negocio, cliente con QR y «cóbrame en mi celular», tablero en vivo), lectura en voz alta, WhatsApp, Playwright + axe (22 E2E), imagen Docker y `deploy/deploy.sh` para nitro-lab. ADR 0006–0007.                                                            | ✅ hecha                             |
+| 3   | Dinero real, conciliación y CI  | Conciliación con Pey si el webhook se pierde (`GET /transaction`, `/transaction/codi/qr`), panel «Notificaciones del banco» y «Conciliar ahora», vigencia del cobro visible, `pnpm smoke:live` contra producción, stub de CI en `franciscodlx/ci-projects`. ADR 0008.  | ✅ hecha (falta el cargo real de $1) |
+| 4   | IA: cotizar hablando y lealtad  | Dictado por voz (Web Speech, es-MX) → Muse (Meta Model API) con llamada forzada a función arma el borrador, que el negocio revisa. Respaldo por reglas sin red. Tarjeta de sellos por celular: un sello por trabajo pagado y descuento en el siguiente. ADR 0009–0010. | ✅ hecha                             |
+| 5   | Pulido de demo                  | Guion de 3 minutos, métricas (tiempo de pago a arranque), modo presentador.                                                                                                                                                                                            | pendiente                            |

@@ -91,7 +91,7 @@ describe('Lealtad: sellos por trabajo pagado', () => {
 });
 
 describe('Cotizar hablando: POST /api/quotes/draft', () => {
-  it('arma un borrador con el lector por reglas (sin ANTHROPIC_API_KEY) y no crea nada', async () => {
+  it('arma un borrador con el lector por reglas (sin MUSE_API_KEY) y no crea nada', async () => {
     const app = boot();
     const res = await request(app)
       .post('/api/quotes/draft')
@@ -108,9 +108,9 @@ describe('Cotizar hablando: POST /api/quotes/draft', () => {
     expect((await request(app).post('/api/quotes/draft').set(auth).send({ text: ' a ' })).status).toBe(400);
   });
 
-  it('si Claude falla, responde con el lector por reglas', async () => {
+  it('si Muse falla, responde con el lector por reglas', async () => {
     const broken: QuoteDrafter = {
-      name: 'claude',
+      name: 'muse',
       draft: () => Promise.reject(new DraftUnavailableError('caído')),
     };
     const res = await request(boot(broken))

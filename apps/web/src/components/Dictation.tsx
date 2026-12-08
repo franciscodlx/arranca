@@ -5,7 +5,7 @@ import { announce } from '../lib/announcer';
 import { canDictate, startDictation } from '../lib/dictation';
 
 interface Props {
-  onDraft: (draft: QuoteDraft, source: 'claude' | 'reglas') => void;
+  onDraft: (draft: QuoteDraft, source: 'muse' | 'reglas') => void;
 }
 
 /**

@@ -72,9 +72,9 @@ En `live`, la app **no arranca** si falta la API key, si el secreto no empieza c
 el token tiene menos de 16 caracteres. Revisa con
 `ssh franciscodlx@nitro-lab 'cd ~/arranca && docker compose -f src/deploy/compose.yaml logs --tail 30 app'`.
 
-## 4b. Cotizar hablando con Claude (opcional)
+## 4b. Cotizar hablando con Muse (opcional)
 
-Agrega `ANTHROPIC_API_KEY=...` a tu `.env` local y redepliega con `deploy/deploy.sh --sync-env`.
+Agrega `MUSE_API_KEY=...` (dev.meta.ai → API keys) a tu `.env` local y redepliega con `deploy/deploy.sh --sync-env`.
 Sin la key, el dictado funciona igual con el lector por reglas. Antes, pruébala desde tu Mac:
 
 ```bash

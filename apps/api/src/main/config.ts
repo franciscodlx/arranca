@@ -22,10 +22,12 @@ const schema = z
     // 0 desactiva la conciliación periódica (sigue disponible el botón «Conciliar ahora»).
     RECONCILE_INTERVAL_SECONDS: z.coerce.number().int().min(0).default(30),
     RECONCILE_GRACE_SECONDS: z.coerce.number().int().min(0).default(600),
-    // Iteración 4: cotizar hablando. «auto» usa Claude si hay ANTHROPIC_API_KEY y si no, el lector por reglas.
-    QUOTE_AI: z.enum(['auto', 'claude', 'reglas']).default('auto'),
-    ANTHROPIC_API_KEY: z.string().optional(),
-    ANTHROPIC_MODEL: z.string().min(1).default('claude-opus-5-5'),
+    // Iteración 4: cotizar hablando. «auto» usa Muse si hay MUSE_API_KEY y si no, el lector por reglas.
+    QUOTE_AI: z.enum(['auto', 'muse', 'reglas']).default('auto'),
+    MUSE_API_KEY: z.string().optional(),
+    MUSE_BASE_URL: z.url().default('https://api.meta.ai/v1'),
+    MUSE_MODEL: z.string().min(1).default('muse-spark-1.3'),
+    MUSE_REASONING_EFFORT: z.enum(['minimal', 'low', 'medium', 'high']).default('low'),
     LOYALTY_GOAL: z.coerce.number().int().min(2).max(20).default(5),
     LOYALTY_REWARD_PERCENT: z.coerce.number().int().min(1).max(50).default(10),
     LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
@@ -33,8 +35,8 @@ const schema = z
     WEB_DIST: z.string().optional(),
   })
   .superRefine((env, ctx) => {
-    if (env.QUOTE_AI === 'claude' && !env.ANTHROPIC_API_KEY) {
-      ctx.addIssue({ code: 'custom', path: ['ANTHROPIC_API_KEY'], message: 'requerida con QUOTE_AI=claude' });
+    if (env.QUOTE_AI === 'muse' && !env.MUSE_API_KEY) {
+      ctx.addIssue({ code: 'custom', path: ['MUSE_API_KEY'], message: 'requerida con QUOTE_AI=muse' });
     }
     if (env.PEY_MODE !== 'live') return;
     if (!env.PEY_API_KEY)
@@ -67,8 +69,13 @@ export interface AppConfig {
   maxRequestsPerQuote: number;
   reconcileIntervalSeconds: number;
   reconcileGraceSeconds: number;
-  quoteAi: 'claude' | 'reglas';
-  anthropicModel: string;
+  quoteAi: 'muse' | 'reglas';
+  muse: {
+    apiKey: string;
+    baseUrl: string;
+    model: string;
+    reasoningEffort: 'minimal' | 'low' | 'medium' | 'high';
+  };
   loyaltyGoal: number;
   loyaltyRewardPercent: number;
   logLevel: 'debug' | 'info' | 'warn' | 'error';
@@ -101,8 +108,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     maxRequestsPerQuote: e.MAX_REQUESTS_PER_QUOTE,
     reconcileIntervalSeconds: e.RECONCILE_INTERVAL_SECONDS,
     reconcileGraceSeconds: e.RECONCILE_GRACE_SECONDS,
-    quoteAi: e.QUOTE_AI === 'auto' ? (e.ANTHROPIC_API_KEY ? 'claude' : 'reglas') : e.QUOTE_AI,
-    anthropicModel: e.ANTHROPIC_MODEL,
+    quoteAi: e.QUOTE_AI === 'auto' ? (e.MUSE_API_KEY ? 'muse' : 'reglas') : e.QUOTE_AI,
+    muse: {
+      apiKey: e.MUSE_API_KEY ?? '',
+      baseUrl: e.MUSE_BASE_URL,
+      model: e.MUSE_MODEL,
+      reasoningEffort: e.MUSE_REASONING_EFFORT,
+    },
     loyaltyGoal: e.LOYALTY_GOAL,
     loyaltyRewardPercent: e.LOYALTY_REWARD_PERCENT,
     logLevel: e.LOG_LEVEL,
