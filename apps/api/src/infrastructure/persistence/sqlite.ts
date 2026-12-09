@@ -3,6 +3,8 @@ import { dirname } from 'node:path';
 import Database from 'better-sqlite3';
 import type {
   BusinessAccountRepository,
+  PushSubscriptionData,
+  PushSubscriptionRepository,
   WebhookDelivery,
   JobRepository,
   LoyaltyRepository,
@@ -80,6 +82,15 @@ const MIGRATIONS: readonly string[] = [
      snapshot TEXT NOT NULL,
      updated_at TEXT NOT NULL
    );`,
+  // Iteración 7: la cuadrilla recibe avisos push y confirma que va en camino.
+  `ALTER TABLE jobs ADD COLUMN acknowledged_at TEXT;
+   CREATE TABLE push_subscriptions (
+     endpoint TEXT PRIMARY KEY,
+     crew TEXT NOT NULL,
+     keys TEXT NOT NULL,
+     created_at TEXT NOT NULL
+   );
+   CREATE INDEX push_subscriptions_crew ON push_subscriptions(crew);`,
 ];
 
 export function openDatabase(path: string): Db {
@@ -267,6 +278,7 @@ interface JobRow {
   paid_at: string | null;
   quoted_at: string | null;
   via: string | null;
+  acknowledged_at: string | null;
 }
 
 const toJob = (r: JobRow): Job => ({
@@ -279,6 +291,7 @@ const toJob = (r: JobRow): Job => ({
   ...(r.paid_at ? { paidAt: new Date(r.paid_at) } : {}),
   ...(r.quoted_at ? { quotedAt: new Date(r.quoted_at) } : {}),
   ...(r.via === 'webhook' || r.via === 'conciliacion' ? { via: r.via } : {}),
+  ...(r.acknowledged_at ? { acknowledgedAt: new Date(r.acknowledged_at) } : {}),
 });
 
 export class SqliteJobRepository implements JobRepository {
@@ -310,6 +323,19 @@ export class SqliteJobRepository implements JobRepository {
 
   list(): Job[] {
     return (this.db.prepare('SELECT * FROM jobs ORDER BY dispatched_at DESC').all() as JobRow[]).map(toJob);
+  }
+
+  findById(id: string): Job | null {
+    const row = this.db.prepare('SELECT * FROM jobs WHERE id = ?').get(id) as JobRow | undefined;
+    return row ? toJob(row) : null;
+  }
+
+  acknowledge(jobId: string, at: Date): boolean {
+    return (
+      this.db
+        .prepare('UPDATE jobs SET acknowledged_at = ? WHERE id = ? AND acknowledged_at IS NULL')
+        .run(at.toISOString(), jobId).changes === 1
+    );
   }
 }
 
@@ -406,5 +432,32 @@ export class SqliteBusinessAccountRepository implements BusinessAccountRepositor
          ON CONFLICT(id) DO UPDATE SET snapshot = excluded.snapshot, updated_at = excluded.updated_at`,
       )
       .run(JSON.stringify(stored), stored.updatedAt);
+  }
+}
+
+export class SqlitePushSubscriptionRepository implements PushSubscriptionRepository {
+  constructor(private readonly db: Db) {}
+
+  save(crew: string, subscription: PushSubscriptionData, at: Date): void {
+    this.db
+      .prepare(
+        `INSERT INTO push_subscriptions (endpoint, crew, keys, created_at) VALUES (?, ?, ?, ?)
+         ON CONFLICT(endpoint) DO UPDATE SET crew = excluded.crew, keys = excluded.keys`,
+      )
+      .run(subscription.endpoint, crew, JSON.stringify(subscription.keys), at.toISOString());
+  }
+
+  listByCrew(crew: string): PushSubscriptionData[] {
+    const rows = this.db
+      .prepare('SELECT endpoint, keys FROM push_subscriptions WHERE crew = ? ORDER BY created_at')
+      .all(crew) as { endpoint: string; keys: string }[];
+    return rows.map((r) => ({
+      endpoint: r.endpoint,
+      keys: JSON.parse(r.keys) as PushSubscriptionData['keys'],
+    }));
+  }
+
+  remove(endpoint: string): void {
+    this.db.prepare('DELETE FROM push_subscriptions WHERE endpoint = ?').run(endpoint);
   }
 }

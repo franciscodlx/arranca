@@ -22,6 +22,13 @@ export function Timeline({ quote }: { quote: QuoteView }) {
         : 'Se asigna sola al confirmarse el pago',
     },
     {
+      done: quote.job?.acknowledgedAt != null,
+      title: 'La cuadrilla va en camino',
+      detail: quote.job?.acknowledgedAt
+        ? `Confirmó a las ${formatTime(quote.job.acknowledgedAt)}`
+        : 'Le avisamos a su celular; confirma al salir',
+    },
+    {
       done: quote.status === 'PAID_IN_FULL',
       title: 'Saldo al entregar',
       detail:

@@ -1,0 +1,12 @@
+{
+  "name": "Arranca",
+  "short_name": "Arranca",
+  "description": "Cotiza, cobra el anticipo con CoDi y el trabajo arranca solo.",
+  "lang": "es-MX",
+  "start_url": "/cuadrilla",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f7f7f2",
+  "theme_color": "#0f5132",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

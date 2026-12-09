@@ -34,7 +34,7 @@ export interface QuoteView {
   balance: number;
   due: { amount: number; purpose: 'DEPOSIT' | 'BALANCE' };
   payments: { amount: number; channel: Channel; paidAt: string }[];
-  job: { crew: string; dispatchedAt: string } | null;
+  job: { crew: string; dispatchedAt: string; acknowledgedAt: string | null } | null;
   activeRequest: PaymentRequestView | null;
   startedAt: string | null;
   createdAt: string;
@@ -68,6 +68,8 @@ export interface JobView {
   /** Del cobro en el banco al arranque; null en trabajos viejos. */
   paymentToStartMs: number | null;
   via: 'webhook' | 'conciliacion' | null;
+  /** Cuando la cuadrilla confirmó que va en camino. */
+  acknowledgedAt: string | null;
 }
 
 export interface LatencyStats {
@@ -189,6 +191,18 @@ export const api = {
     request<LoyaltyView>(`/api/loyalty?phone=${encodeURIComponent(phone)}`, { admin: true }),
   jobs: () => request<{ jobs: JobView[] }>('/api/jobs', { admin: true }),
   metrics: () => request<DemoMetrics>('/api/metrics', { admin: true }),
+  crews: () => request<{ crews: string[]; pushPublicKey: string | null }>('/api/crews', { admin: true }),
+  subscribeCrew: (crew: string, subscription: { endpoint: string; keys: { p256dh: string; auth: string } }) =>
+    request<{ crew: string }>('/api/crews/subscriptions', {
+      method: 'POST',
+      admin: true,
+      body: { crew, subscription },
+    }),
+  acknowledgeJob: (jobId: string) =>
+    request<{ acknowledged: boolean }>(`/api/jobs/${encodeURIComponent(jobId)}/ack`, {
+      method: 'POST',
+      admin: true,
+    }),
   bankAccount: () =>
     request<{ account: BusinessAccountView | null }>('/api/settings/bank-account', { admin: true }),
   registerBankAccount: (input: BankAccountInput) =>

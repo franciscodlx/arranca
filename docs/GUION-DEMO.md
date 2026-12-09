@@ -26,6 +26,11 @@ cosas a la vez (el trabajo, la cuadrilla y la pantalla del cliente) y no se cump
 | 2:10–2:35 | Señalar **Cargos repetidos bloqueados**.                                                                                                                                  | El contador (Pey reintenta los webhooks).                                                                                           | «Verificamos la firma, confirmamos el cargo con la API de Pey y cumplimos una sola vez, aunque el aviso llegue dos veces.»          |
 | 2:35–3:00 | Cerrar con las métricas.                                                                                                                                                  | Trabajos arrancados, cobrado con CoDi, cotización → arranque.                                                                       | «De la cotización al trabajo en minutos, no en días. Accesible, probado con lector de pantalla, y desplegado en nuestro homelab.»   |
 
+**Si tienes un segundo celular como cuadrilla** (con avisos activados): en 1:40–2:10 le llega la
+notificación «Nuevo trabajo». Tócala, pulsa **Confirmar: vamos en camino** y los celulares del
+público cambian a «La cuadrilla va en camino». Es el cierre más fuerte: el pago activó a un equipo
+de verdad.
+
 **Opcional si sobra tiempo:** cobrar el saldo ($1) con «cóbrame en mi celular». Se marca el paso 5
 y, si el cliente dio su celular, gana un sello de cliente frecuente.
 

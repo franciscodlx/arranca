@@ -86,6 +86,16 @@ Ese error significa que la API key no tiene una cuenta CoDi ligada. Regístrala 
 Mientras tanto puedes probar el **enlace de pago** («Pagar con tarjeta u otro método»), si tu
 cuenta de Pey tiene ese método habilitado. Usa el mismo webhook (`payment_link.status_updated`).
 
+## 4c. Avisos push a la cuadrilla (opcional)
+
+1. Genera las llaves una sola vez: `npx web-push generate-vapid-keys`.
+2. Copia la pública y la privada a tu `.env` como `VAPID_PUBLIC_KEY` y `VAPID_PRIVATE_KEY`, y
+   redespliega con `deploy/deploy.sh --sync-env`. No las cambies después: invalidan las
+   suscripciones de los celulares.
+3. En el celular de la cuadrilla abre `https://arranca.franciscodlx.dev/cuadrilla`, entra con el
+   token, elige la cuadrilla y pulsa **Activar avisos en este celular**. En iPhone, primero
+   «Compartir → Agregar a inicio» y ábrela desde el ícono.
+
 ## 4b. Cotizar hablando con Muse (opcional)
 
 Agrega `MUSE_API_KEY=...` (dev.meta.ai → API keys) a tu `.env` local y redepliega con `deploy/deploy.sh --sync-env`.

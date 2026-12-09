@@ -24,6 +24,8 @@ export type DomainEvent =
       occurredAt: Date;
     }
   | { type: 'QuoteCreated'; quoteId: string; title: string; occurredAt: Date }
+  /** La cuadrilla vio el aviso y confirmó que va en camino. */
+  | { type: 'CrewAcknowledged'; quoteId: string; jobId: string; crew: string; occurredAt: Date }
   /** La cuenta CLABE del negocio ya recibe CoDi. Sin cotización: se publica al tablero. */
   | { type: 'CodiAccountActivated'; quoteId: null; bankAccountId: string; occurredAt: Date }
   | {

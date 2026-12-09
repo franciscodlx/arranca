@@ -20,6 +20,8 @@ const DOMAIN_STATUS: Record<DomainError['code'], number> = {
   NO_REWARD_AVAILABLE: 409,
   INVALID_CLABE: 422,
   INVALID_TAX_ID: 422,
+  INVALID_PUSH_SUBSCRIPTION: 422,
+  UNKNOWN_CREW: 422,
 };
 
 export function errorHandler(logger: Logger) {

@@ -5,6 +5,7 @@ import { matchRoute, usePath } from './lib/router';
 import { ServerInfoContext } from './lib/server-info';
 import { Account } from './pages/Account';
 import { Board } from './pages/Board';
+import { Crew } from './pages/Crew';
 import { Business } from './pages/Business';
 import { Customer } from './pages/Customer';
 import { Presenter } from './pages/Presenter';
@@ -34,6 +35,8 @@ function screen(route: ReturnType<typeof matchRoute>, info: ServerInfo | null) {
       return <Presenter />;
     case 'account':
       return <Account />;
+    case 'crew':
+      return <Crew />;
     case 'customer':
       return <Customer id={route.id} info={info} />;
     case 'notFound':

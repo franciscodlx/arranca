@@ -27,6 +27,7 @@ export type Route =
   | { name: 'board' }
   | { name: 'presenter' }
   | { name: 'account' }
+  | { name: 'crew' }
   | { name: 'customer'; id: string }
   | { name: 'notFound' };
 
@@ -35,6 +36,7 @@ export function matchRoute(path: string): Route {
   if (path === '/tablero') return { name: 'board' };
   if (path === '/presentador') return { name: 'presenter' };
   if (path === '/cuenta') return { name: 'account' };
+  if (path === '/cuadrilla') return { name: 'crew' };
   const m = /^\/c\/([A-Za-z0-9-]{8,64})\/?$/.exec(path);
   if (m?.[1]) return { name: 'customer', id: m[1] };
   return { name: 'notFound' };

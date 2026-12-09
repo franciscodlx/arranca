@@ -30,6 +30,11 @@ const schema = z
     MUSE_REASONING_EFFORT: z.enum(['minimal', 'low', 'medium', 'high']).default('minimal'),
     LOYALTY_GOAL: z.coerce.number().int().min(2).max(20).default(5),
     LOYALTY_REWARD_PERCENT: z.coerce.number().int().min(1).max(50).default(10),
+    // Iteración 7: avisos push a la cuadrilla. `npx web-push generate-vapid-keys`.
+    VAPID_PUBLIC_KEY: z.string().optional(),
+    VAPID_PRIVATE_KEY: z.string().optional(),
+    // https: o mailto: del dueño del servidor; por defecto PUBLIC_BASE_URL si es https.
+    VAPID_SUBJECT: z.string().optional(),
     LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
     LOG_PRETTY: boolish.default(false),
     WEB_DIST: z.string().optional(),
@@ -77,6 +82,8 @@ export interface AppConfig {
     reasoningEffort: 'minimal' | 'low' | 'medium' | 'high';
   };
   loyaltyGoal: number;
+  /** null: avisos push desactivados (live sin llaves). En simulador se generan efímeras. */
+  vapid: { publicKey: string; privateKey: string; subject: string } | 'ephemeral' | null;
   loyaltyRewardPercent: number;
   logLevel: 'debug' | 'info' | 'warn' | 'error';
   logPretty: boolean;
@@ -116,9 +123,28 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       reasoningEffort: e.MUSE_REASONING_EFFORT,
     },
     loyaltyGoal: e.LOYALTY_GOAL,
+    vapid: vapidFrom(e, simulator),
     loyaltyRewardPercent: e.LOYALTY_REWARD_PERCENT,
     logLevel: e.LOG_LEVEL,
     logPretty: e.LOG_PRETTY,
     ...(e.WEB_DIST ? { webDist: resolve(e.WEB_DIST) } : {}),
   };
+}
+
+function vapidFrom(
+  e: {
+    VAPID_PUBLIC_KEY?: string;
+    VAPID_PRIVATE_KEY?: string;
+    VAPID_SUBJECT?: string;
+    PUBLIC_BASE_URL: string;
+  },
+  simulator: boolean,
+): AppConfig['vapid'] {
+  if (e.VAPID_PUBLIC_KEY && e.VAPID_PRIVATE_KEY) {
+    const subject =
+      e.VAPID_SUBJECT ??
+      (e.PUBLIC_BASE_URL.startsWith('https://') ? e.PUBLIC_BASE_URL : 'https://arranca.invalid');
+    return { publicKey: e.VAPID_PUBLIC_KEY, privateKey: e.VAPID_PRIVATE_KEY, subject };
+  }
+  return simulator ? 'ephemeral' : null;
 }

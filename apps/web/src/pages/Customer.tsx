@@ -48,6 +48,9 @@ export function Customer({ id, info }: { id: string; info: ServerInfo | null }) 
     } else if (quote.paid > before.paid) {
       announce(`Recibimos ${formatMoney(quote.paid - before.paid)}. ${statusSentence(quote)}`);
     }
+    if (!before.job?.acknowledgedAt && quote.job?.acknowledgedAt) {
+      announce(`${quote.job.crew} confirmó: va en camino.`);
+    }
     if (before.loyalty && quote.loyalty && quote.loyalty.stamps > before.loyalty.stamps) {
       announce(
         quote.loyalty.rewardsAvailable > before.loyalty.rewardsAvailable

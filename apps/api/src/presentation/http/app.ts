@@ -3,6 +3,7 @@ import helmet from 'helmet';
 import type { EventStream } from '../../application/ports.js';
 import type { CreateQuote } from '../../application/use-cases/create-quote.js';
 import type { ManageBusinessAccount } from '../../application/use-cases/business-account.js';
+import type { CrewDispatch } from '../../application/use-cases/crew-dispatch.js';
 import type { DemoMetrics } from '../../application/use-cases/demo-metrics.js';
 import type { DraftQuote } from '../../application/use-cases/draft-quote.js';
 import type { GetLoyaltySummary } from '../../application/use-cases/loyalty-summary.js';
@@ -17,6 +18,8 @@ import { errorHandler } from './errors.js';
 import type { Logger } from './logger.js';
 import {
   bankAccountBody,
+  crewSubscriptionBody,
+  unsubscribeBody,
   createQuoteBody,
   draftQuoteBody,
   loyaltyQuery,
@@ -42,6 +45,7 @@ export interface HttpDeps {
   getQuoteView: GetQuoteView;
   listJobs: ListJobs;
   businessAccount: ManageBusinessAccount;
+  crewDispatch: CrewDispatch;
   metrics: { execute(): DemoMetrics };
   events: EventStream;
   adminToken: string;
@@ -131,6 +135,26 @@ export function createHttpApp(deps: HttpDeps): Express {
     res.json({ jobs: deps.listJobs.execute() });
   });
 
+  // ── Cuadrillas: avisos push y confirmación (ADR 0013) ──
+  app.get('/api/crews', admin, (_req, res) => {
+    res.json({ crews: deps.crewDispatch.crews, pushPublicKey: deps.crewDispatch.pushPublicKey });
+  });
+
+  app.post('/api/crews/subscriptions', admin, (req, res) => {
+    const { crew, subscription } = crewSubscriptionBody.parse(req.body);
+    deps.crewDispatch.subscribe(crew, subscription);
+    res.status(201).json({ crew });
+  });
+
+  app.delete('/api/crews/subscriptions', admin, (req, res) => {
+    deps.crewDispatch.unsubscribe(unsubscribeBody.parse(req.body).endpoint);
+    res.status(204).end();
+  });
+
+  app.post('/api/jobs/:id/ack', admin, (req, res) => {
+    res.json(deps.crewDispatch.acknowledge(String(req.params['id'])));
+  });
+
   // ── Cuenta CLABE del negocio en Pey (ADR 0012) ──
   app.get('/api/settings/bank-account', admin, (_req, res) => {
     res.json({ account: deps.businessAccount.current() });
@@ -172,7 +196,9 @@ export function createHttpApp(deps: HttpDeps): Express {
     send('jobs', deps.listJobs.execute());
     unsubscribe = deps.events.subscribe((event) => {
       send('domain', event);
-      if (event.type === 'JobDispatched') send('jobs', deps.listJobs.execute());
+      if (event.type === 'JobDispatched' || event.type === 'CrewAcknowledged') {
+        send('jobs', deps.listJobs.execute());
+      }
     });
   });
 

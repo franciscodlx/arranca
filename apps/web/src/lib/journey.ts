@@ -22,6 +22,7 @@ export type BoardEvent =
     }
   | { type: 'WorkStarted' | 'QuoteFullyPaid'; quoteId: string; occurredAt: string }
   | { type: 'CodiAccountActivated'; quoteId: null; bankAccountId: string; occurredAt: string }
+  | { type: 'CrewAcknowledged'; quoteId: string; jobId: string; crew: string; occurredAt: string }
   | {
       type: 'LoyaltyStampEarned';
       quoteId: string;
@@ -126,6 +127,7 @@ function step(e: BoardEvent): { id: StepId; detail: string } | null {
       return { id: 'loyalty', detail: 'Cotización liquidada' };
     case 'WorkStarted':
     case 'CodiAccountActivated':
+    case 'CrewAcknowledged':
       return null;
   }
 }

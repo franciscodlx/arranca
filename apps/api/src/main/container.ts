@@ -1,4 +1,6 @@
-import type { Clock, IdGenerator, PaymentGateway, QuoteDrafter } from '../application/ports.js';
+import type { Clock, IdGenerator, PaymentGateway, PushSender, QuoteDrafter } from '../application/ports.js';
+import { CrewDispatch } from '../application/use-cases/crew-dispatch.js';
+import { ephemeralVapidKeys, WebPushSender } from '../infrastructure/push/web-push-sender.js';
 import { DraftQuote } from '../application/use-cases/draft-quote.js';
 import { GetLoyaltySummary } from '../application/use-cases/loyalty-summary.js';
 import { MuseQuoteDrafter } from '../infrastructure/ai/muse-quote-drafter.js';
@@ -18,6 +20,7 @@ import {
   openDatabase,
   SqliteBusinessAccountRepository,
   SqliteJobRepository,
+  SqlitePushSubscriptionRepository,
   SqliteLoyaltyRepository,
   SqlitePaymentLedger,
   SqlitePaymentRequestRepository,
@@ -43,6 +46,8 @@ export interface ContainerOverrides {
   ids?: IdGenerator;
   /** Redactor de borradores alternativo (pruebas: un doble de Muse). */
   drafter?: QuoteDrafter;
+  /** Emisor de avisos push alternativo (pruebas: un doble que no sale a la red). */
+  push?: PushSender | null;
 }
 
 /** Raíz de composición: el único lugar que conoce todas las piezas concretas. */
@@ -83,6 +88,29 @@ export function buildContainer(config: AppConfig, logger: Logger, overrides: Con
     new PeyHttpGateway({ baseUrl: config.peyBaseUrl, apiKey: config.peyApiKey });
 
   const uow = new SqliteUnitOfWork(db);
+  const push: PushSender | null =
+    overrides.push !== undefined
+      ? overrides.push
+      : config.vapid === null
+        ? null
+        : new WebPushSender(
+            config.vapid === 'ephemeral' ? ephemeralVapidKeys('https://arranca.invalid') : config.vapid,
+          );
+  const crewDispatch = new CrewDispatch({
+    jobs,
+    subscriptions: new SqlitePushSubscriptionRepository(db),
+    push,
+    publisher: bus,
+    clock,
+    crews: config.crews,
+    onPushError: (err) => {
+      logger.warn({ err }, 'no se pudo avisar a la cuadrilla');
+    },
+  });
+  // El aviso sale después del commit, en segundo plano: no retrasa la respuesta al webhook de Pey.
+  bus.subscribe((event) => {
+    if (event.type === 'JobDispatched') void crewDispatch.notify(event);
+  });
   const accountsRepo = new SqliteBusinessAccountRepository(db);
   const businessAccount = new ManageBusinessAccount({
     accounts: accountsRepo,
@@ -177,6 +205,7 @@ export function buildContainer(config: AppConfig, logger: Logger, overrides: Con
       accountsRepo,
     ),
     businessAccount,
+    crewDispatch,
     handleNotification,
     reconcile: runReconcile,
     diagnostics,

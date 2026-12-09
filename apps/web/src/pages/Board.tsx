@@ -7,6 +7,7 @@ import { useAdminSession } from '../lib/admin-session';
 import { announce } from '../lib/announcer';
 import { formatBankLatency, formatMoney, formatTime } from '../lib/format';
 import { channelLabel, type BoardEvent } from '../lib/journey';
+import { navigate } from '../lib/router';
 import { useEventSource } from '../lib/use-event-source';
 
 interface ActivityItem {
@@ -35,6 +36,8 @@ function describe(e: BoardEvent): string | null {
       return `${e.crew} activada${e.paymentToStartMs === null ? '' : ` ${formatBankLatency(e.paymentToStartMs)} después del pago`}`;
     case 'PaymentRequested':
       return `Cobro enviado (${channelLabel(e.channel)}) por ${formatMoney(e.amountCents / 100)}`;
+    case 'CrewAcknowledged':
+      return `${e.crew} confirmó: va en camino`;
     case 'CodiAccountActivated':
       return 'Cuenta CoDi del negocio activa: los cobros llegan a tu CLABE';
     case 'QuoteFullyPaid':
@@ -133,12 +136,26 @@ function JobBoard() {
                   {j.paymentToStartMs !== null &&
                     ` · ${formatBankLatency(j.paymentToStartMs)} después del pago`}
                   {j.via === 'conciliacion' && ' · por conciliación'}
+                  {j.acknowledgedAt && ` · confirmó ${formatTime(j.acknowledgedAt)}`}
                 </span>
               </li>
             ))}
           </ol>
         )}
       </section>
+      <p className="card">
+        ¿Eres de la cuadrilla? Abre{' '}
+        <a
+          href="/cuadrilla"
+          onClick={(e) => {
+            e.preventDefault();
+            navigate('/cuadrilla');
+          }}
+        >
+          la vista de cuadrilla
+        </a>{' '}
+        en tu celular para recibir los avisos y confirmar que van en camino.
+      </p>
       <PaymentHealth refreshKey={healthKey} />
       <aside className="card" aria-labelledby="activity-title">
         <h2 id="activity-title">Actividad del banco</h2>

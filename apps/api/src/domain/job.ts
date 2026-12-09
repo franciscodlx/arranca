@@ -14,6 +14,8 @@ export interface Job {
   /** Cuándo se creó la cotización. */
   readonly quotedAt?: Date;
   readonly via?: PaymentVia;
+  /** Cuando la cuadrilla confirmó que va en camino (iteración 7). */
+  readonly acknowledgedAt?: Date;
 }
 
 /**

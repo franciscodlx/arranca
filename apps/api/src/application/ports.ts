@@ -30,7 +30,10 @@ export interface JobRepository {
   /** Falla si la cotización ya tiene trabajo: segunda barrera contra cumplir dos veces. */
   insert(job: Job): void;
   findByQuoteId(quoteId: string): Job | null;
+  findById(id: string): Job | null;
   list(): Job[];
+  /** Marca la confirmación de la cuadrilla. false si ya estaba confirmado (idempotente). */
+  acknowledge(jobId: string, at: Date): boolean;
 }
 
 /** Libro de cargos aplicados. La clave primaria es el transactionId de Pey. */
@@ -74,6 +77,34 @@ export interface LoyaltyRepository {
 export interface BusinessAccountRepository {
   current(): BusinessAccount | null;
   save(account: BusinessAccount): void;
+}
+
+/** Suscripción Web Push de un celular de cuadrilla (lo que entrega PushManager.subscribe). */
+export interface PushSubscriptionData {
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+}
+
+export interface PushSubscriptionRepository {
+  /** Alta o reasignación (el mismo celular puede cambiar de cuadrilla). */
+  save(crew: string, subscription: PushSubscriptionData, at: Date): void;
+  listByCrew(crew: string): PushSubscriptionData[];
+  remove(endpoint: string): void;
+}
+
+export interface PushMessage {
+  title: string;
+  body: string;
+  /** A dónde lleva el aviso al tocarlo. */
+  url: string;
+  /** Un aviso por trabajo: si llega dos veces, el sistema reemplaza el anterior. */
+  tag: string;
+}
+
+/** 'gone': el servicio push dice que la suscripción ya no existe (404/410) y hay que borrarla. */
+export interface PushSender {
+  readonly publicKey: string;
+  send(subscription: PushSubscriptionData, message: PushMessage): Promise<'sent' | 'gone'>;
 }
 
 export interface UnitOfWork {

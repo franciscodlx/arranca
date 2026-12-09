@@ -29,6 +29,16 @@ export const paymentRequestBody = z.object({
   phone: z.string().max(20).optional(),
 });
 
+export const crewSubscriptionBody = z.object({
+  crew: z.string().min(1).max(60),
+  subscription: z.object({
+    endpoint: z.url().max(1000),
+    keys: z.object({ p256dh: z.string().min(10).max(200), auth: z.string().min(10).max(100) }),
+  }),
+});
+
+export const unsubscribeBody = z.object({ endpoint: z.url().max(1000) });
+
 export const bankAccountBody = z.object({
   alias: z.string().trim().min(1, 'Ponle un alias a la cuenta').max(60),
   holderName: z.string().trim().min(3, 'Escribe el nombre del titular').max(255),
