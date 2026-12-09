@@ -2,6 +2,7 @@ import type { BusinessAccount, CodiStatus } from '../domain/business-account.js'
 import type { AccountEntity } from '../domain/clabe.js';
 import type { DomainEvent } from '../domain/events.js';
 import type { Job } from '../domain/job.js';
+import type { Order } from '../domain/order.js';
 import type { Money } from '../domain/money.js';
 import type { PaymentChannel, PaymentRequest } from '../domain/payment-request.js';
 import type { LoyaltyCard } from '../domain/loyalty.js';
@@ -73,6 +74,16 @@ export interface WebhookDelivery {
 export interface LoyaltyRepository {
   find(customerKey: string): LoyaltyCard | null;
   save(card: LoyaltyCard): void;
+}
+
+/** Pedidos que llegan por el QR o el enlace de WhatsApp. */
+export interface OrderRepository {
+  save(order: Order): void;
+  findById(id: string): Order | null;
+  /** Pedidos sin cotización, más recientes primero. */
+  listOpen(limit: number): Order[];
+  /** Liga el pedido a su cotización. false si no existe o ya estaba cotizado. */
+  markQuoted(orderId: string, quoteId: string): boolean;
 }
 
 /** La cuenta CLABE del negocio (una sola por instalación). */

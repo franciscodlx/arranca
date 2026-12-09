@@ -19,4 +19,5 @@ export type DomainErrorCode =
   | 'INVALID_CLABE'
   | 'INVALID_TAX_ID'
   | 'INVALID_PUSH_SUBSCRIPTION'
-  | 'UNKNOWN_CREW';
+  | 'UNKNOWN_CREW'
+  | 'INVALID_ORDER';

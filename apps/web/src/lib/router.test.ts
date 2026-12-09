@@ -8,6 +8,7 @@ describe('matchRoute', () => {
     expect(matchRoute('/presentador')).toEqual({ name: 'presenter' });
     expect(matchRoute('/cuenta')).toEqual({ name: 'account' });
     expect(matchRoute('/cuadrilla')).toEqual({ name: 'crew' });
+    expect(matchRoute('/pedir')).toEqual({ name: 'order' });
     expect(matchRoute('/c/f1f869f3-48b4-446f-a32f-83332231da3e')).toEqual({
       name: 'customer',
       id: 'f1f869f3-48b4-446f-a32f-83332231da3e',

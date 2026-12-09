@@ -133,12 +133,31 @@ export interface NewQuoteInput {
   items: { description: string; quantity: number; unitPrice: number }[];
   depositPercent: number;
   redeemReward?: boolean;
+  orderId?: string;
 }
 
 export interface ServerInfo {
   ok: boolean;
   mode: 'simulator' | 'live';
   businessName: string;
+  /** WhatsApp del negocio (10 dígitos) para «Escríbenos»; null si no se configuró. */
+  whatsapp: string | null;
+}
+
+export interface OrderView {
+  id: string;
+  customerName: string;
+  customerPhone: string;
+  description: string;
+  createdAt: string;
+}
+
+export interface NewOrderInput {
+  customerName: string;
+  customerPhone: string;
+  description: string;
+  /** Campo trampa: siempre vacío para personas. */
+  website?: string;
 }
 
 export interface PaymentDiagnostics {
@@ -212,6 +231,9 @@ export const api = {
       admin: true,
       body: { crew, subscription },
     }),
+  placeOrder: (input: NewOrderInput) =>
+    request<{ id: string; phoneMasked: string }>('/api/orders', { method: 'POST', body: input }),
+  orders: () => request<{ orders: OrderView[] }>('/api/orders', { admin: true }),
   completeJob: (jobId: string) =>
     request<CompleteJobResult>(`/api/jobs/${encodeURIComponent(jobId)}/complete`, {
       method: 'POST',

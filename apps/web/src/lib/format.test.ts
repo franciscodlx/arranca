@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  businessWhatsappLink,
   formatBankLatency,
   formatDuration,
   formatMoney,
@@ -10,6 +11,12 @@ import {
 } from './format';
 
 describe('format', () => {
+  it('arma el chat de WhatsApp con el negocio con un saludo listo', () => {
+    expect(businessWhatsappLink('5511112222', 'Plomería Lupe')).toBe(
+      'https://wa.me/525511112222?text=Hola%20Plomer%C3%ADa%20Lupe%2C%20quiero%20pedir%20un%20servicio.',
+    );
+  });
+
   it('formatea duraciones para el público', () => {
     expect(formatDuration(850)).toBe('0.9 s');
     expect(formatDuration(-20)).toBe('0.0 s');

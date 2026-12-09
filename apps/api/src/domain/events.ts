@@ -26,6 +26,8 @@ export type DomainEvent =
   | { type: 'QuoteCreated'; quoteId: string; title: string; occurredAt: Date }
   /** La cuadrilla vio el aviso y confirmó que va en camino. */
   | { type: 'CrewAcknowledged'; quoteId: string; jobId: string; crew: string; occurredAt: Date }
+  /** Un cliente dejó un pedido por el QR o por WhatsApp. Sin cotización todavía. */
+  | { type: 'OrderPlaced'; quoteId: null; orderId: string; customerName: string; occurredAt: Date }
   /** La cuadrilla terminó en la obra: toca cobrar el saldo. */
   | { type: 'JobCompleted'; quoteId: string; jobId: string; crew: string; occurredAt: Date }
   /** La cuenta CLABE del negocio ya recibe CoDi. Sin cotización: se publica al tablero. */

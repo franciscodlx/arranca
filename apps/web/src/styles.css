@@ -813,3 +813,40 @@ button.recording {
     color: HighlightText;
   }
 }
+
+/* ── Iteración 9: pedidos por QR o WhatsApp ── */
+.inbox {
+  margin-block: 1rem;
+  padding: 1rem;
+  border: 2px solid var(--color-accent);
+  border-radius: 0.75rem;
+}
+.inbox h2 {
+  margin-block-start: 0;
+}
+.poster {
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+  text-align: center;
+}
+@media print {
+  /* Solo el cartel del QR de pedidos, en blanco y negro. */
+  body * {
+    visibility: hidden;
+  }
+  .poster,
+  .poster * {
+    visibility: visible;
+  }
+  .poster {
+    position: absolute;
+    inset: 0;
+    padding: 2cm;
+    color: #000;
+    background: #fff;
+  }
+  .poster .no-print {
+    display: none;
+  }
+}

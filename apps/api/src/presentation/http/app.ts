@@ -4,6 +4,7 @@ import type { EventStream } from '../../application/ports.js';
 import type { CreateQuote } from '../../application/use-cases/create-quote.js';
 import type { ManageBusinessAccount } from '../../application/use-cases/business-account.js';
 import type { CompleteJob } from '../../application/use-cases/complete-job.js';
+import type { Orders } from '../../application/use-cases/orders.js';
 import type { CrewDispatch } from '../../application/use-cases/crew-dispatch.js';
 import type { DemoMetrics } from '../../application/use-cases/demo-metrics.js';
 import type { DraftQuote } from '../../application/use-cases/draft-quote.js';
@@ -19,6 +20,7 @@ import { errorHandler } from './errors.js';
 import type { Logger } from './logger.js';
 import {
   bankAccountBody,
+  orderBody,
   crewSubscriptionBody,
   unsubscribeBody,
   createQuoteBody,
@@ -27,6 +29,7 @@ import {
   paymentRequestBody,
   simulateBody,
 } from './schemas.js';
+import { rateLimit } from './rate-limit.js';
 import { openSse } from './sse.js';
 
 export type SimulatePayment = (input: {
@@ -48,6 +51,9 @@ export interface HttpDeps {
   businessAccount: ManageBusinessAccount;
   crewDispatch: CrewDispatch;
   completeJob: CompleteJob;
+  orders: Orders;
+  businessWhatsapp: string | null;
+  ordersPerIp: number;
   metrics: { execute(): DemoMetrics };
   events: EventStream;
   adminToken: string;
@@ -94,7 +100,12 @@ export function createHttpApp(deps: HttpDeps): Express {
   );
 
   app.get('/healthz', (_req, res) => {
-    res.json({ ok: true, mode: deps.simulate ? 'simulator' : 'live', businessName: deps.businessName });
+    res.json({
+      ok: true,
+      mode: deps.simulate ? 'simulator' : 'live',
+      businessName: deps.businessName,
+      whatsapp: deps.businessWhatsapp,
+    });
   });
 
   // ── Webhook de Pey: cuerpo CRUDO (la firma se calcula sobre los bytes exactos) ──
@@ -135,6 +146,22 @@ export function createHttpApp(deps: HttpDeps): Express {
 
   app.get('/api/jobs', admin, (_req, res) => {
     res.json({ jobs: deps.listJobs.execute() });
+  });
+
+  // ── Pedidos por QR o WhatsApp (ADR 0015): público, con tope por IP y campo trampa ──
+  app.post('/api/orders', rateLimit({ max: deps.ordersPerIp, windowMs: 10 * 60_000 }), (req, res) => {
+    const body = orderBody.parse(req.body);
+    res.status(201).json(
+      deps.orders.place({
+        customerName: body.customerName,
+        customerPhone: body.customerPhone,
+        description: body.description,
+      }),
+    );
+  });
+
+  app.get('/api/orders', admin, (_req, res) => {
+    res.json({ orders: deps.orders.open() });
   });
 
   // ── Cuadrillas: avisos push y confirmación (ADR 0013) ──

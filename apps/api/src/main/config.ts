@@ -16,6 +16,14 @@ const schema = z
     ADMIN_TOKEN: z.string().optional(),
     DATABASE_PATH: z.string().default('.data/arranca.db'),
     BUSINESS_NAME: z.string().min(1).max(60).default('Taller Arranca'),
+    // Iteración 9: WhatsApp del negocio (10 dígitos) para el botón «Escríbenos» de /pedir. Opcional.
+    BUSINESS_WHATSAPP: z
+      .string()
+      .transform((v) => v.replace(/\D/g, '').replace(/^52(?=\d{10}$)/, ''))
+      .pipe(z.string().regex(/^\d{10}$/, '10 dígitos'))
+      .optional(),
+    // Pedidos públicos por IP en 10 minutos (anti-spam del formulario /pedir).
+    ORDERS_PER_IP: z.coerce.number().int().min(1).max(100).default(5),
     CREWS: z.string().default('Cuadrilla Norte,Cuadrilla Centro,Cuadrilla Sur'),
     PAYMENT_EXPIRATION_SECONDS: z.coerce.number().int().min(360).default(900),
     MAX_REQUESTS_PER_QUOTE: z.coerce.number().int().min(1).default(10),
@@ -69,6 +77,8 @@ export interface AppConfig {
   adminToken: string;
   databasePath: string;
   businessName: string;
+  businessWhatsapp: string | null;
+  ordersPerIp: number;
   crews: string[];
   paymentExpirationSeconds: number;
   maxRequestsPerQuote: number;
@@ -108,6 +118,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     adminToken: e.ADMIN_TOKEN ?? (simulator ? 'dev-admin-token-arranca' : ''),
     databasePath: e.DATABASE_PATH,
     businessName: e.BUSINESS_NAME,
+    businessWhatsapp: e.BUSINESS_WHATSAPP ?? null,
+    ordersPerIp: e.ORDERS_PER_IP,
     crews: e.CREWS.split(',')
       .map((c) => c.trim())
       .filter(Boolean),

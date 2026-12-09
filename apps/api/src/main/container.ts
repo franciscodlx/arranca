@@ -1,5 +1,6 @@
 import type { Clock, IdGenerator, PaymentGateway, PushSender, QuoteDrafter } from '../application/ports.js';
 import { CompleteJob } from '../application/use-cases/complete-job.js';
+import { Orders } from '../application/use-cases/orders.js';
 import { CrewDispatch } from '../application/use-cases/crew-dispatch.js';
 import { ephemeralVapidKeys, WebPushSender } from '../infrastructure/push/web-push-sender.js';
 import { DraftQuote } from '../application/use-cases/draft-quote.js';
@@ -21,6 +22,7 @@ import {
   openDatabase,
   SqliteBusinessAccountRepository,
   SqliteJobRepository,
+  SqliteOrderRepository,
   SqlitePushSubscriptionRepository,
   SqliteLoyaltyRepository,
   SqlitePaymentLedger,
@@ -89,6 +91,7 @@ export function buildContainer(config: AppConfig, logger: Logger, overrides: Con
     new PeyHttpGateway({ baseUrl: config.peyBaseUrl, apiKey: config.peyApiKey });
 
   const uow = new SqliteUnitOfWork(db);
+  const orders = new SqliteOrderRepository(db);
   const push: PushSender | null =
     overrides.push !== undefined
       ? overrides.push
@@ -213,7 +216,10 @@ export function buildContainer(config: AppConfig, logger: Logger, overrides: Con
   });
 
   const app = createHttpApp({
-    createQuote: new CreateQuote({ quotes, loyalty, loyaltyPolicy, uow, ids, clock, publisher: bus }),
+    createQuote: new CreateQuote({ quotes, loyalty, loyaltyPolicy, uow, ids, clock, publisher: bus, orders }),
+    orders: new Orders({ orders, ids, clock, publisher: bus }),
+    businessWhatsapp: config.businessWhatsapp,
+    ordersPerIp: config.ordersPerIp,
     draftQuote,
     loyaltySummary,
     requestPayment,

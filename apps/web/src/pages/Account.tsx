@@ -2,6 +2,7 @@ import { type SubmitEvent, useEffect, useState } from 'react';
 import { api, ApiError, type BusinessAccountView, type CodiStatus } from '../api';
 import { AdminGate } from '../components/AdminGate';
 import { Layout } from '../components/Layout';
+import { OrderPoster } from '../components/OrderPoster';
 import { useAdminSession } from '../lib/admin-session';
 import { announce } from '../lib/announcer';
 import { isValidClabe } from '../lib/clabe';
@@ -12,6 +13,7 @@ export function Account() {
     <Layout title="Cuenta CoDi del negocio">
       <AdminGate>
         <AccountSettings />
+        <OrderPoster />
       </AdminGate>
     </Layout>
   );

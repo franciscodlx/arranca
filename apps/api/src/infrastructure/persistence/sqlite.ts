@@ -3,6 +3,7 @@ import { dirname } from 'node:path';
 import Database from 'better-sqlite3';
 import type {
   BusinessAccountRepository,
+  OrderRepository,
   PushSubscriptionData,
   PushSubscriptionRepository,
   WebhookDelivery,
@@ -16,6 +17,7 @@ import type {
 } from '../../application/ports.js';
 import type { BusinessAccount } from '../../domain/business-account.js';
 import type { Job } from '../../domain/job.js';
+import type { Order } from '../../domain/order.js';
 import { Money } from '../../domain/money.js';
 import type { PaymentChannel, PaymentRequest } from '../../domain/payment-request.js';
 import { LoyaltyCard, type LoyaltyPolicy, type LoyaltySnapshot } from '../../domain/loyalty.js';
@@ -93,6 +95,15 @@ const MIGRATIONS: readonly string[] = [
    CREATE INDEX push_subscriptions_crew ON push_subscriptions(crew);`,
   // Iteración 8: cobro al entregar (la cuadrilla marca el trabajo como terminado).
   `ALTER TABLE jobs ADD COLUMN completed_at TEXT;`,
+  // Iteración 9: pedidos por QR o WhatsApp.
+  `CREATE TABLE orders (
+     id TEXT PRIMARY KEY,
+     status TEXT NOT NULL,
+     quote_id TEXT REFERENCES quotes(id),
+     snapshot TEXT NOT NULL,
+     created_at TEXT NOT NULL
+   );
+   CREATE INDEX orders_open ON orders(status, created_at);`,
 ];
 
 export function openDatabase(path: string): Db {
@@ -475,5 +486,51 @@ export class SqlitePushSubscriptionRepository implements PushSubscriptionReposit
 
   remove(endpoint: string): void {
     this.db.prepare('DELETE FROM push_subscriptions WHERE endpoint = ?').run(endpoint);
+  }
+}
+
+interface StoredOrder extends Omit<Order, 'createdAt'> {
+  createdAt: string;
+}
+
+const toOrder = (snapshot: string): Order => {
+  const s = JSON.parse(snapshot) as StoredOrder;
+  return { ...s, createdAt: new Date(s.createdAt) };
+};
+
+export class SqliteOrderRepository implements OrderRepository {
+  constructor(private readonly db: Db) {}
+
+  save(order: Order): void {
+    const stored: StoredOrder = { ...order, createdAt: order.createdAt.toISOString() };
+    this.db
+      .prepare(
+        `INSERT INTO orders (id, status, quote_id, snapshot, created_at) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET status = excluded.status, quote_id = excluded.quote_id,
+           snapshot = excluded.snapshot`,
+      )
+      .run(order.id, order.status, order.quoteId, JSON.stringify(stored), stored.createdAt);
+  }
+
+  findById(id: string): Order | null {
+    const row = this.db.prepare('SELECT snapshot FROM orders WHERE id = ?').get(id) as
+      { snapshot: string } | undefined;
+    return row ? toOrder(row.snapshot) : null;
+  }
+
+  listOpen(limit: number): Order[] {
+    const rows = this.db
+      .prepare(
+        `SELECT snapshot FROM orders WHERE status = 'NEW' ORDER BY created_at DESC, rowid DESC LIMIT ?`,
+      )
+      .all(limit) as { snapshot: string }[];
+    return rows.map((r) => toOrder(r.snapshot));
+  }
+
+  markQuoted(orderId: string, quoteId: string): boolean {
+    const order = this.findById(orderId);
+    if (order?.status !== 'NEW') return false;
+    this.save({ ...order, status: 'QUOTED', quoteId });
+    return true;
   }
 }

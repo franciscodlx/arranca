@@ -1,7 +1,8 @@
 import { type SubmitEvent, useEffect, useId, useRef, useState } from 'react';
-import { api, ApiError, type LoyaltyView, type QuoteDraft, type QuoteView } from '../api';
+import { api, ApiError, type LoyaltyView, type OrderView, type QuoteDraft, type QuoteView } from '../api';
 import { AdminGate } from '../components/AdminGate';
 import { Dictation } from '../components/Dictation';
+import { OrdersInbox } from '../components/OrdersInbox';
 import { Stamps } from '../components/Stamps';
 import { Layout } from '../components/Layout';
 import { Qr } from '../components/Qr';
@@ -43,6 +44,10 @@ function QuoteForm() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<{ quote: QuoteView; url: string; phone?: string } | null>(null);
+  // Pedido del QR o WhatsApp del que sale esta cotización (se liga al crearla).
+  const [orderId, setOrderId] = useState<string | null>(null);
+  const [inboxKey, setInboxKey] = useState(0);
+  const titleRef = useRef<HTMLHeadingElement>(null);
   const resultRef = useRef<HTMLHeadingElement>(null);
   const formId = useId();
 
@@ -94,6 +99,28 @@ function QuoteForm() {
     }
   };
 
+  /** Del pedido a la cotización: cliente del pedido + borrador de la IA sobre lo que pidió. */
+  const quoteFromOrder = async (order: OrderView) => {
+    setOrderId(order.id);
+    setCustomerName(order.customerName);
+    setCustomerPhone(order.customerPhone);
+    try {
+      const { draft } = await api.draftQuote(order.description);
+      applyDraft({ ...draft, customerName: order.customerName, customerPhone: order.customerPhone });
+      announce(
+        `Borrador listo para ${order.customerName} con ${String(draft.items.length)} conceptos. Revisa los precios y crea la cotización.`,
+      );
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        reject();
+        return;
+      }
+      setTitle(order.description.slice(0, 120));
+      announce(`Pedido de ${order.customerName} cargado. Agrega los conceptos y crea la cotización.`);
+    }
+    requestAnimationFrame(() => titleRef.current?.focus());
+  };
+
   const update = (key: number, patch: Partial<ItemDraft>) => {
     setItems((prev) => prev.map((i) => (i.key === key ? { ...i, ...patch } : i)));
   };
@@ -110,6 +137,7 @@ function QuoteForm() {
         ...(phone ? { customerPhone: phone } : {}),
         depositPercent: deposit,
         ...(discountPercent > 0 ? { redeemReward: true } : {}),
+        ...(orderId ? { orderId } : {}),
         items: items.map((i) => ({
           description: i.description,
           quantity: Number(i.quantity),
@@ -117,6 +145,8 @@ function QuoteForm() {
         })),
       });
       setCreated({ quote: res.quote, url: res.customerUrl, ...(phone ? { phone } : {}) });
+      setOrderId(null);
+      setInboxKey((k) => k + 1);
       announce(`Cotización creada por ${formatMoney(res.quote.total)}. Comparte el enlace con tu cliente.`);
       requestAnimationFrame(() => resultRef.current?.focus());
     } catch (err) {
@@ -208,6 +238,7 @@ function QuoteForm() {
             setCustomerName('');
             setCustomerPhone('');
             setDeposit(50);
+            setOrderId(null);
           }}
         >
           Hacer otra cotización
@@ -218,10 +249,16 @@ function QuoteForm() {
 
   return (
     <section className="card" aria-labelledby={`${formId}-title`}>
-      <h1 id={`${formId}-title`} tabIndex={-1}>
+      <h1 id={`${formId}-title`} ref={titleRef} tabIndex={-1}>
         Nueva cotización
       </h1>
       <p className="lead">El trabajo arranca solo en cuanto el banco confirme el anticipo.</p>
+      <OrdersInbox onQuote={quoteFromOrder} refreshKey={inboxKey} />
+      {orderId && (
+        <p className="badge" data-testid="from-order">
+          Cotizando un pedido de {customerName}
+        </p>
+      )}
       <form onSubmit={(e) => void onSubmit(e)} aria-labelledby={`${formId}-title`}>
         <Dictation onDraft={applyDraft} />
         <fieldset>

@@ -34,6 +34,9 @@ Además:
 - **Cobro al entregar sin que el cliente busque nada:** la cuadrilla pulsa «Terminamos: cobrar
   saldo» y al cliente le llega la solicitud CoDi del saldo a su celular. Al pagarla se liquida la
   cotización y se gana el sello. [ADR 0014](docs/adr/0014-cobro-al-entregar.md)
+- **Pedidos por QR o WhatsApp:** el negocio imprime su QR de pedidos o comparte `/pedir` en
+  WhatsApp. El cliente pide sin cuenta, el pedido aparece en vivo y «Armar cotización» lo convierte
+  en conceptos con la IA. [ADR 0015](docs/adr/0015-pedidos-por-qr-y-whatsapp.md)
 - **Modo presentador:** `/presentador` proyecta el recorrido, que se marca solo paso a paso, y mide
   **del pago al arranque**, lo cobrado y los cargos repetidos bloqueados. Incluye un QR para que el
   público lo siga desde su celular. Guion de 3 minutos en [`docs/GUION-DEMO.md`](docs/GUION-DEMO.md).
@@ -96,29 +99,31 @@ producción con montos de $1.
 
 ## API
 
-| Método | Ruta                                 | Quién             | Qué hace                                                                                |
-| ------ | ------------------------------------ | ----------------- | --------------------------------------------------------------------------------------- |
-| POST   | `/api/quotes`                        | negocio (Bearer)  | Crea la cotización y devuelve el enlace del cliente.                                    |
-| POST   | `/api/quotes/draft`                  | negocio           | `{ "text": "…" }` → borrador para revisar (Muse o reglas) .                             |
-| GET    | `/api/loyalty?phone=`                | negocio           | Tarjeta de sellos del cliente.                                                          |
-| GET    | `/api/jobs`                          | negocio           | Trabajos arrancados.                                                                    |
-| GET    | `/api/metrics`                       | negocio           | Pago → arranque (mediana, p95), cobrado, duplicados bloqueados.                         |
-| GET    | `/api/crews`                         | negocio           | Cuadrillas y llave pública VAPID (null si no hay avisos).                               |
-| POST   | `/api/crews/subscriptions`           | negocio           | `{ crew, subscription }`: este celular recibe los avisos.                               |
-| POST   | `/api/jobs/:id/complete`             | negocio           | Trabajo terminado: manda la solicitud del saldo al celular.                             |
-| POST   | `/api/jobs/:id/ack`                  | negocio           | La cuadrilla confirma que va en camino (idempotente).                                   |
-| GET    | `/api/settings/bank-account`         | negocio           | Cuenta CLABE del negocio y su estado CoDi en Banxico.                                   |
-| POST   | `/api/settings/bank-account`         | negocio           | Registra la CLABE en Pey (`alias`, `holderName`, `clabe`, `entity`, `taxId?`).          |
-| POST   | `/api/settings/bank-account/refresh` | negocio           | Pregunta a Pey por el estado del alta.                                                  |
-| GET    | `/api/board/stream?token=`           | negocio           | SSE del tablero del equipo.                                                             |
-| GET    | `/api/quotes/:id`                    | cliente (enlace)  | Vista de la cotización: lo que toca pagar, pagos, cuadrilla.                            |
-| POST   | `/api/quotes/:id/payment-requests`   | cliente           | `{ "channel": "qr" }`, `{ "channel": "push", "phone": "…" }` o `{ "channel": "link" }`. |
-| GET    | `/api/quotes/:id/stream`             | cliente           | SSE: la pantalla cambia sola cuando llega el pago.                                      |
-| POST   | `/webhooks/pey`                      | Pey               | Webhook firmado (Standard Webhooks).                                                    |
-| GET    | `/api/ops/payments`                  | negocio           | Últimas entregas del webhook y última conciliación.                                     |
-| POST   | `/api/ops/reconcile`                 | negocio           | Concilia ya: pregunta a Pey por los cobros pendientes.                                  |
-| POST   | `/dev/pey/simulate`                  | solo en simulador | «Paga» un cobro: `{ paymentRequestId, amount?, deliveries? }`.                          |
-| GET    | `/healthz`                           | —                 | Estado y modo.                                                                          |
+| Método | Ruta                                 | Quién                 | Qué hace                                                                                |
+| ------ | ------------------------------------ | --------------------- | --------------------------------------------------------------------------------------- |
+| POST   | `/api/quotes`                        | negocio (Bearer)      | Crea la cotización y devuelve el enlace del cliente.                                    |
+| POST   | `/api/quotes/draft`                  | negocio               | `{ "text": "…" }` → borrador para revisar (Muse o reglas) .                             |
+| GET    | `/api/loyalty?phone=`                | negocio               | Tarjeta de sellos del cliente.                                                          |
+| GET    | `/api/jobs`                          | negocio               | Trabajos arrancados.                                                                    |
+| GET    | `/api/metrics`                       | negocio               | Pago → arranque (mediana, p95), cobrado, duplicados bloqueados.                         |
+| GET    | `/api/crews`                         | negocio               | Cuadrillas y llave pública VAPID (null si no hay avisos).                               |
+| POST   | `/api/crews/subscriptions`           | negocio               | `{ crew, subscription }`: este celular recibe los avisos.                               |
+| POST   | `/api/orders`                        | público (tope por IP) | Pedido del cliente: `{ customerName, customerPhone, description }`.                     |
+| GET    | `/api/orders`                        | negocio               | Pedidos sin cotizar.                                                                    |
+| POST   | `/api/jobs/:id/complete`             | negocio               | Trabajo terminado: manda la solicitud del saldo al celular.                             |
+| POST   | `/api/jobs/:id/ack`                  | negocio               | La cuadrilla confirma que va en camino (idempotente).                                   |
+| GET    | `/api/settings/bank-account`         | negocio               | Cuenta CLABE del negocio y su estado CoDi en Banxico.                                   |
+| POST   | `/api/settings/bank-account`         | negocio               | Registra la CLABE en Pey (`alias`, `holderName`, `clabe`, `entity`, `taxId?`).          |
+| POST   | `/api/settings/bank-account/refresh` | negocio               | Pregunta a Pey por el estado del alta.                                                  |
+| GET    | `/api/board/stream?token=`           | negocio               | SSE del tablero del equipo.                                                             |
+| GET    | `/api/quotes/:id`                    | cliente (enlace)      | Vista de la cotización: lo que toca pagar, pagos, cuadrilla.                            |
+| POST   | `/api/quotes/:id/payment-requests`   | cliente               | `{ "channel": "qr" }`, `{ "channel": "push", "phone": "…" }` o `{ "channel": "link" }`. |
+| GET    | `/api/quotes/:id/stream`             | cliente               | SSE: la pantalla cambia sola cuando llega el pago.                                      |
+| POST   | `/webhooks/pey`                      | Pey                   | Webhook firmado (Standard Webhooks).                                                    |
+| GET    | `/api/ops/payments`                  | negocio               | Últimas entregas del webhook y última conciliación.                                     |
+| POST   | `/api/ops/reconcile`                 | negocio               | Concilia ya: pregunta a Pey por los cobros pendientes.                                  |
+| POST   | `/dev/pey/simulate`                  | solo en simulador     | «Paga» un cobro: `{ paymentRequestId, amount?, deliveries? }`.                          |
+| GET    | `/healthz`                           | —                     | Estado y modo.                                                                          |
 
 ## Calidad
 
@@ -147,3 +152,4 @@ pnpm --filter @arranca/api test:coverage
 | 6   | Cuenta CoDi y enlace de pago    | Registro de la CLABE del negocio en Pey (`POST /bank-account`, dígito verificador, CLABE enmascarada) y su activación por `bank.account.updated`; los cobros CoDi usan su `bankAccountId`. Enlace de pago de Pey como tercer canal (`payment_link.status_updated`, conciliación con `GET /payment-link`). ADR 0012. | ✅ hecha                             |
 | 7   | La cuadrilla se entera          | Aviso Web Push (VAPID) al celular de la cuadrilla cuando el pago arranca el trabajo, solo a servicios push conocidos (anti-SSRF). Vista `/cuadrilla` con «Confirmar: vamos en camino», que el cliente ve en vivo. Service worker y manifiesto. ADR 0013.                                                            | ✅ hecha                             |
 | 8   | Cobro al entregar               | «Terminamos: cobrar saldo» en la vista de cuadrilla: trabajo terminado (idempotente) y solicitud CoDi del saldo al celular del cliente, que la ve en vivo; al pagar se liquida y se sella. Un solo anuncio por cambio en la pantalla del cliente. ADR 0014.                                                         | ✅ hecha                             |
+| 9   | Pedidos por QR o WhatsApp       | Página pública `/pedir` (escrita o dictada) con campo trampa y tope por IP; bandeja en vivo del negocio, «Armar cotización» con la IA y el pedido ligado a su cotización; cartel imprimible con el QR de pedidos. Cubre los casos 01 y 02. ADR 0015.                                                                | ✅ hecha                             |

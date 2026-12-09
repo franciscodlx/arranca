@@ -36,6 +36,14 @@ cliente le llega la solicitud del saldo ($1) a su app del banco. Al pagarla, se 
 liquida la cotización y gana un sello de cliente frecuente. Para esto la cotización necesita el
 celular del cliente.
 
+## Apertura alternativa: el pedido llega del público (casos 01 y 02)
+
+En lugar de dictar la cotización en 0:25–0:55, proyecta el **cartel del QR de pedidos** (en
+«Cuenta») y pide a alguien del público que lo escanee y escriba qué necesita. El pedido aparece en
+vivo en «Cotizar». Pulsa **Armar cotización para…**, revisa los precios y créala. «Enviar por
+WhatsApp» le manda la cotización a su número. De ahí sigue el recorrido igual. Pide que
+escriban un precio (p. ej. «destapar coladera $1») para que el borrador salga con monto.
+
 ## Si algo falla en vivo
 
 | Síntoma                                                  | Qué hacer sin detener la demo                                                                                                                               |

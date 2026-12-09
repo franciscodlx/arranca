@@ -42,6 +42,9 @@ export default defineConfig({
       // Borradores deterministas y sin costo: el lector por reglas, nunca Muse.
       QUOTE_AI: 'reglas',
       LOYALTY_GOAL: '3',
+      // Todas las pruebas piden desde la misma IP.
+      ORDERS_PER_IP: '100',
+      BUSINESS_WHATSAPP: '5511112222',
     },
   },
 });

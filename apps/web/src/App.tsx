@@ -6,6 +6,7 @@ import { ServerInfoContext } from './lib/server-info';
 import { Account } from './pages/Account';
 import { Board } from './pages/Board';
 import { Crew } from './pages/Crew';
+import { Order } from './pages/Order';
 import { Business } from './pages/Business';
 import { Customer } from './pages/Customer';
 import { Presenter } from './pages/Presenter';
@@ -37,6 +38,8 @@ function screen(route: ReturnType<typeof matchRoute>, info: ServerInfo | null) {
       return <Account />;
     case 'crew':
       return <Crew />;
+    case 'order':
+      return <Order info={info} />;
     case 'customer':
       return <Customer id={route.id} info={info} />;
     case 'notFound':

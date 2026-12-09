@@ -22,6 +22,7 @@ const DOMAIN_STATUS: Record<DomainError['code'], number> = {
   INVALID_TAX_ID: 422,
   INVALID_PUSH_SUBSCRIPTION: 422,
   UNKNOWN_CREW: 422,
+  INVALID_ORDER: 422,
 };
 
 export function errorHandler(logger: Logger) {

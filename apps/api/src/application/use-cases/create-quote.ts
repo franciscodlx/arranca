@@ -5,6 +5,7 @@ import { MxPhone } from '../../domain/phone.js';
 import { Quote } from '../../domain/quote.js';
 import type {
   EventPublisher,
+  OrderRepository,
   Clock,
   IdGenerator,
   LoyaltyRepository,
@@ -21,6 +22,8 @@ export interface CreateQuoteInput {
   depositPercent: number;
   /** Canjear una recompensa de lealtad del cliente (descuento en esta cotización). */
   redeemReward?: boolean;
+  /** Pedido que llegó por el QR o WhatsApp y del que sale esta cotización. */
+  orderId?: string;
 }
 
 export interface CreateQuoteDeps {
@@ -32,6 +35,8 @@ export interface CreateQuoteDeps {
   clock: Clock;
   /** Opcional: el modo presentador sigue el recorrido con este evento. */
   publisher?: EventPublisher;
+  /** Opcional: para ligar el pedido de origen en la misma transacción. */
+  orders?: OrderRepository;
 }
 
 export class CreateQuote {
@@ -71,6 +76,7 @@ export class CreateQuote {
         createdAt: clock.now(),
       });
       quotes.save(quote);
+      if (input.orderId) this.deps.orders?.markQuoted(input.orderId, quote.id);
       return quote;
     });
     this.deps.publisher?.publish([

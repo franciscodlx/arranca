@@ -330,6 +330,7 @@ describe('Bordes HTTP', () => {
       ok: true,
       mode: 'simulator',
       businessName: 'Taller Arranca',
+      whatsapp: null,
     });
     const live = boot({
       PEY_MODE: 'live',

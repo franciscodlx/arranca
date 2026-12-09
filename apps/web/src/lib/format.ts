@@ -69,6 +69,12 @@ export function whatsappLink(phone: string | undefined, customerName: string, ur
   return `https://wa.me/${to}?text=${encodeURIComponent(text)}`;
 }
 
+/** Chat de WhatsApp con el negocio, con un saludo listo para enviar. */
+export function businessWhatsappLink(whatsapp: string, businessName: string): string {
+  const text = `Hola ${businessName}, quiero pedir un servicio.`;
+  return `https://wa.me/52${whatsapp}?text=${encodeURIComponent(text)}`;
+}
+
 /** Frase que resume el estado, para pantalla y para leer en voz alta. */
 export function statusSentence(q: {
   status: 'AWAITING_DEPOSIT' | 'IN_PROGRESS' | 'PAID_IN_FULL';
