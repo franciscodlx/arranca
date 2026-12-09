@@ -272,5 +272,7 @@ export const api = {
   simulatePayment: (paymentRequestId: string) =>
     request<{ statuses: number[] }>('/dev/pey/simulate', { method: 'POST', body: { paymentRequestId } }),
   quoteStreamUrl: (id: string) => `/api/quotes/${encodeURIComponent(id)}/stream`,
-  boardStreamUrl: () => `/api/board/stream?token=${encodeURIComponent(session.token() ?? '')}`,
+  /** Pone la cookie de sesión del SSE del tablero (el token nunca va en la URL). */
+  openBoardSession: () => request<undefined>('/api/board/session', { method: 'POST', admin: true }),
+  boardStreamUrl: '/api/board/stream',
 };

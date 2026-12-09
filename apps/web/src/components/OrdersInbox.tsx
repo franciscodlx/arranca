@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError, type OrderView } from '../api';
 import { announce } from '../lib/announcer';
 import { formatTime } from '../lib/format';
-import { useEventSource } from '../lib/use-event-source';
+import { useBoardStream } from '../lib/board-stream';
 
 /**
  * Pedidos que llegaron por el QR o el enlace de WhatsApp (ADR 0015). Aparecen en vivo; «Armar
@@ -34,14 +34,22 @@ export function OrdersInbox({
 
   useEffect(load, [load, refreshKey]);
 
-  useEventSource(denied ? null : api.boardStreamUrl(), {
-    domain: (data) => {
-      const e = data as { type: string; customerName?: string };
-      if (e.type !== 'OrderPlaced') return;
-      announce(`Nuevo pedido de ${e.customerName ?? 'un cliente'}.`);
-      load();
+  useBoardStream(
+    {
+      domain: (data) => {
+        const e = data as { type: string; customerName?: string };
+        if (e.type !== 'OrderPlaced') return;
+        announce(`Nuevo pedido de ${e.customerName ?? 'un cliente'}.`);
+        load();
+      },
     },
-  });
+    {
+      enabled: !denied,
+      onDenied: () => {
+        setDenied(true);
+      },
+    },
+  );
 
   if (orders.length === 0) return null;
 

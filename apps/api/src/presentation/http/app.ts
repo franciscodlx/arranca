@@ -15,7 +15,7 @@ import type { GetPaymentDiagnostics } from '../../application/use-cases/payment-
 import type { GetQuoteView } from '../../application/use-cases/quote-view.js';
 import { toPaymentRequestView } from '../../application/use-cases/quote-view.js';
 import type { RequestPayment } from '../../application/use-cases/request-payment.js';
-import { requireAdmin } from './auth.js';
+import { BOARD_COOKIE, BOARD_COOKIE_MAX_AGE_S, boardCookieValue, requireAdmin } from './auth.js';
 import { errorHandler } from './errors.js';
 import type { Logger } from './logger.js';
 import {
@@ -80,7 +80,7 @@ function headersOf(req: Request): Record<string, string | undefined> {
 
 export function createHttpApp(deps: HttpDeps): Express {
   const app = express();
-  const admin = requireAdmin(deps.adminToken);
+  const { admin, adminStream } = requireAdmin(deps.adminToken);
   app.disable('x-powered-by');
   app.set('trust proxy', 'loopback, uniquelocal');
   app.use(
@@ -224,7 +224,20 @@ export function createHttpApp(deps: HttpDeps): Express {
     res.json(await deps.reconcile());
   });
 
-  app.get('/api/board/stream', admin, (req, res) => {
+  // Abre la sesión del SSE del tablero: cookie HttpOnly limitada a /api/board, nunca el token en la URL.
+  app.post('/api/board/session', admin, (req, res) => {
+    res.cookie(BOARD_COOKIE, boardCookieValue(deps.adminToken), {
+      httpOnly: true,
+      sameSite: 'strict',
+      // Detrás de Cloudflare req.secure es true (trust proxy + X-Forwarded-Proto); en localhost, no.
+      secure: req.secure,
+      path: '/api/board',
+      maxAge: BOARD_COOKIE_MAX_AGE_S * 1000,
+    });
+    res.status(204).end();
+  });
+
+  app.get('/api/board/stream', adminStream, (req, res) => {
     let unsubscribe = () => undefined as unknown;
     const send = openSse(req, res, () => unsubscribe());
     send('jobs', deps.listJobs.execute());

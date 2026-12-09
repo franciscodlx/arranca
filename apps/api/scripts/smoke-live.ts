@@ -75,7 +75,9 @@ if (!token) {
       ctrl.abort();
     }, 5_000);
     try {
-      const res = await fetch(`${base}/api/board/stream?token=${encodeURIComponent(token)}`, {
+      // fetch sí manda encabezados (EventSource no): el token nunca va en la URL.
+      const res = await fetch(`${base}/api/board/stream`, {
+        headers: { Authorization: `Bearer ${token}` },
         signal: ctrl.signal,
       });
       if (!res.ok || !res.body) return [false, `HTTP ${res.status}`];

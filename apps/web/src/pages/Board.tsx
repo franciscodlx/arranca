@@ -8,7 +8,7 @@ import { announce } from '../lib/announcer';
 import { formatBankLatency, formatMoney, formatTime } from '../lib/format';
 import { channelLabel, type BoardEvent } from '../lib/journey';
 import { navigate } from '../lib/router';
-import { useEventSource } from '../lib/use-event-source';
+import { useBoardStream } from '../lib/board-stream';
 
 interface ActivityItem {
   key: string;
@@ -78,8 +78,7 @@ function JobBoard() {
       });
   }, [reject]);
 
-  useEventSource(
-    denied ? null : api.boardStreamUrl(),
+  useBoardStream(
     {
       jobs: (data) => {
         const next = data as JobView[];
@@ -105,7 +104,13 @@ function JobBoard() {
           );
       },
     },
-    setLive,
+    {
+      enabled: !denied,
+      onState: setLive,
+      onDenied: () => {
+        setDenied(true);
+      },
+    },
   );
 
   return (

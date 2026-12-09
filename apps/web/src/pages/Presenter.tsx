@@ -16,7 +16,7 @@ import {
   type Journey,
 } from '../lib/journey';
 import { useServerInfo } from '../lib/server-info';
-import { useEventSource } from '../lib/use-event-source';
+import { useBoardStream } from '../lib/board-stream';
 import { useWakeLock } from '../lib/wake-lock';
 
 export function Presenter() {
@@ -88,8 +88,7 @@ function Stage() {
       });
   }, [pinned]);
 
-  useEventSource(
-    denied ? null : api.boardStreamUrl(),
+  useBoardStream(
     {
       domain: (data) => {
         const e = data as BoardEvent;
@@ -102,7 +101,13 @@ function Stage() {
         if (say) announce(say(e));
       },
     },
-    setLive,
+    {
+      enabled: !denied,
+      onState: setLive,
+      onDenied: () => {
+        setDenied(true);
+      },
+    },
   );
 
   const customerUrl = journey.quoteId ? `${window.location.origin}/c/${journey.quoteId}` : null;

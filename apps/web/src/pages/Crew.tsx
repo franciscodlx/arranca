@@ -6,7 +6,7 @@ import { useAdminSession } from '../lib/admin-session';
 import { announce } from '../lib/announcer';
 import { formatMoney, formatTime } from '../lib/format';
 import { currentSubscription, enablePush, pushSupport } from '../lib/push';
-import { useEventSource } from '../lib/use-event-source';
+import { useBoardStream } from '../lib/board-stream';
 
 export function Crew() {
   return (
@@ -76,16 +76,24 @@ function CrewView() {
     });
   }, [push]);
 
-  useEventSource(denied ? null : api.boardStreamUrl(), {
-    jobs: (data) => {
-      const next = data as JobView[];
-      setJobs((prev) => {
-        const fresh = next.find((j) => j.crew === crew && !prev.some((p) => p.id === j.id));
-        if (fresh) announce(`Nuevo trabajo: ${fresh.title} para ${fresh.customerName}.`);
-        return next;
-      });
+  useBoardStream(
+    {
+      jobs: (data) => {
+        const next = data as JobView[];
+        setJobs((prev) => {
+          const fresh = next.find((j) => j.crew === crew && !prev.some((p) => p.id === j.id));
+          if (fresh) announce(`Nuevo trabajo: ${fresh.title} para ${fresh.customerName}.`);
+          return next;
+        });
+      },
     },
-  });
+    {
+      enabled: !denied,
+      onDenied: () => {
+        setDenied(true);
+      },
+    },
+  );
 
   const choose = (name: string) => {
     setCrew(name);

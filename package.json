@@ -21,7 +21,8 @@
     "demo": "pnpm --filter @arranca/api demo",
     "e2e": "playwright test",
     "e2e:ui": "playwright test --ui",
-    "smoke:live": "pnpm --filter @arranca/api smoke:live"
+    "smoke:live": "pnpm --filter @arranca/api smoke:live",
+    "capturas": "playwright test -c playwright.capturas.config.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

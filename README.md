@@ -1,46 +1,51 @@
 # Arranca
 
 > **El pago confirma, el trabajo arranca.**
-> Hackatón México 2026 · CoDi + API de Pey · caso **03 «Cotización que arranca el trabajo»**
-> (que también cubre el **04, anticipo**, y el **05, cobro al entregar**).
+> Hackatón México 2026 · CoDi + API de Pey · cubre los **cinco casos** del reto «Negocios que cobran
+> y entregan».
 
-Un plomero, una electricista o un taller cotizan desde el celular. El cliente abre un enlace, ve
-la cotización y paga el anticipo con **CoDi**: escanea un QR o recibe la solicitud de pago directo
-en su app bancaria. Cuando el banco confirma, pasan tres cosas a la vez, sin que nadie toque nada:
+**En 30 segundos.** Un plomero, una electricista o un taller reciben pedidos por su QR o por
+WhatsApp, cotizan dictando y cobran el anticipo con **CoDi**. Cuando el banco confirma el pago, sin
+que nadie toque nada:
 
-1. **Arranca el trabajo:** la cotización pasa a «en curso».
-2. **Se activa un equipo:** se asigna una cuadrilla, que aparece en el tablero en vivo.
-3. **Cambia la experiencia en vivo:** la pantalla del cliente pasa a «tu trabajo ya arrancó».
+1. **arranca el trabajo,**
+2. **se activa a la cuadrilla:** le llega un aviso push al celular y confirma que va en camino,
+3. **cambia la pantalla del cliente en vivo:** «¡Tu trabajo arrancó!».
 
-Al entregar, el saldo se cobra con una notificación CoDi al celular, y la cotización queda liquidada.
+Al terminar, la cuadrilla pulsa un botón y al cliente le llega el cobro del saldo a su app del
+banco. Todo con el pago **confirmado en el servidor** y **cumplido una sola vez**, aunque el banco
+avise dos veces.
 
-Además:
+## El recorrido en capturas
 
-- **Cotizar hablando:** el negocio dicta «cambiar calentador de 6 litros, 3200 más 800 de
-  instalación» y Muse (Meta) arma los conceptos. El negocio revisa el borrador antes de crear.
-  [ADR 0009](docs/adr/0009-cotizar-hablando-con-muse.md)
-- **Cliente frecuente:** cada trabajo pagado suma un sello. Al juntar 5, el siguiente trabajo lleva
-  10 % de descuento. El sello lo pone el pago confirmado y nunca se otorga dos veces.
-  [ADR 0010](docs/adr/0010-lealtad-propia.md)
-- **Cuenta CoDi del negocio:** en `/cuenta` el negocio registra su CLABE en Pey (con el dígito
-  verificador validado). Cuando Banxico la activa, cada cobro CoDi llega directo a esa cuenta.
-  [ADR 0012](docs/adr/0012-cuenta-codi-y-enlace-de-pago.md)
-- **Enlace de pago de Pey:** un tercer botón, «Pagar con tarjeta u otro método», lleva al cliente a
-  la página de pago de Pey y lo regresa a su pantalla. Usa el mismo camino de confirmación e
-  idempotencia que CoDi.
-- **La cuadrilla se entera y confirma:** al confirmarse el pago, llega un aviso push al celular de
-  la cuadrilla. En `/cuadrilla` pulsan «Confirmar: vamos en camino» y el cliente lo ve en vivo.
-  [ADR 0013](docs/adr/0013-cuadrilla-avisos-push.md)
-- **Cobro al entregar sin que el cliente busque nada:** la cuadrilla pulsa «Terminamos: cobrar
-  saldo» y al cliente le llega la solicitud CoDi del saldo a su celular. Al pagarla se liquida la
-  cotización y se gana el sello. [ADR 0014](docs/adr/0014-cobro-al-entregar.md)
-- **Pedidos por QR o WhatsApp:** el negocio imprime su QR de pedidos o comparte `/pedir` en
-  WhatsApp. El cliente pide sin cuenta, el pedido aparece en vivo y «Armar cotización» lo convierte
-  en conceptos con la IA. [ADR 0015](docs/adr/0015-pedidos-por-qr-y-whatsapp.md)
-- **Modo presentador:** `/presentador` proyecta el recorrido, que se marca solo paso a paso, y mide
-  **del pago al arranque**, lo cobrado y los cargos repetidos bloqueados. Incluye un QR para que el
-  público lo siga desde su celular. Guion de 3 minutos en [`docs/GUION-DEMO.md`](docs/GUION-DEMO.md).
-  [ADR 0011](docs/adr/0011-metricas-y-modo-presentador.md)
+|                1 · El cliente pide por el QR                 |                             2 · El negocio cotiza con IA                              |                 3 · Paga el anticipo con CoDi                 |                            4 · El trabajo arranca solo                            |
+| :----------------------------------------------------------: | :-----------------------------------------------------------------------------------: | :-----------------------------------------------------------: | :-------------------------------------------------------------------------------: |
+| ![Formulario público de pedidos](docs/capturas/01-pedir.png) | ![Pedido convertido en borrador de cotización](docs/capturas/02-negocio-borrador.png) | ![QR CoDi del anticipo](docs/capturas/03-cliente-qr-codi.png) | ![Pantalla del cliente: tu trabajo arrancó](docs/capturas/04-cliente-arranco.png) |
+
+|                            5 · La cuadrilla confirma                            |                      6 · Modo presentador: del pago al arranque                       |
+| :-----------------------------------------------------------------------------: | :-----------------------------------------------------------------------------------: |
+| ![Vista de cuadrilla con el botón de confirmar](docs/capturas/05-cuadrilla.png) | ![Modo presentador con el recorrido y las métricas](docs/capturas/06-presentador.png) |
+
+Las capturas se regeneran con `pnpm capturas` (Playwright contra el simulador).
+
+## Los cinco casos del reto
+
+| Caso                                     | Cómo lo resuelve Arranca                                                                                                                                             |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **01** Del QR a la solicitud de pago     | Cartel imprimible con el QR de `/pedir`. El pedido llega en vivo y se convierte en cotización con cobro CoDi. [ADR 0015](docs/adr/0015-pedidos-por-qr-y-whatsapp.md) |
+| **02** Pedidos por WhatsApp              | El mismo `/pedir` compartido por WhatsApp. La cotización vuelve al cliente con «Enviar por WhatsApp». [ADR 0015](docs/adr/0015-pedidos-por-qr-y-whatsapp.md)         |
+| **03** Cotización que arranca el trabajo | El anticipo confirmado arranca el trabajo, activa la cuadrilla y cambia la pantalla del cliente. [ADR 0001](docs/adr/0001-caso-de-uso-cotizacion-que-arranca.md)     |
+| **04** Anticipo que confirma una cita    | Anticipo de 30, 50 o 100 %. La cuadrilla recibe el aviso y confirma que va en camino. [ADR 0013](docs/adr/0013-cuadrilla-avisos-push.md)                             |
+| **05** Cobro al entregar                 | «Terminamos: cobrar saldo» manda la solicitud CoDi del saldo al celular del cliente. [ADR 0014](docs/adr/0014-cobro-al-entregar.md)                                  |
+
+## Lo que lo hace distinto
+
+- **Cotizar hablando** con Muse (Meta) y respaldo por reglas sin red: el negocio dicta y revisa. [ADR 0009](docs/adr/0009-cotizar-hablando-con-muse.md)
+- **Tres barreras contra cumplir dos veces** y **conciliación** con la API de Pey si un webhook se pierde. [ADR 0002](docs/adr/0002-confirmacion-e-idempotencia.md) · [ADR 0008](docs/adr/0008-conciliacion-con-pey.md)
+- **Cliente frecuente:** un sello por trabajo pagado y descuento en el siguiente. [ADR 0010](docs/adr/0010-lealtad-propia.md)
+- **Cuenta CoDi del negocio** (registro de la CLABE en Pey) y **enlace de pago** como tercer canal. [ADR 0012](docs/adr/0012-cuenta-codi-y-enlace-de-pago.md)
+- **Modo presentador** que mide del pago al arranque, con la precisión real que da Pey. [ADR 0011](docs/adr/0011-metricas-y-modo-presentador.md) · [Guion de 3 minutos](docs/GUION-DEMO.md)
+- **Accesible de verdad:** cada pantalla pasa axe WCAG 2.2 AA en escritorio y celular, claro y oscuro; lectura en voz alta y anuncios para lector de pantalla.
 
 ```
 Negocio ──cotiza──▶ Enlace del cliente ──QR / notificación CoDi──▶ Banco
@@ -76,6 +81,10 @@ Pantallas (token del negocio de desarrollo: `dev-admin-token-arranca`):
 - **`/`**: el negocio cotiza (conceptos, anticipo 30/50/100 %) y comparte el enlace por WhatsApp o con un QR.
 - **`/c/:id`**: el cliente paga con **QR CoDi** o **«Cóbrame en mi celular»**, y la pantalla cambia sola al confirmarse. Botón 🔊 para escuchar el estado.
 - **`/tablero`**: el equipo ve los trabajos arrancar en vivo y la actividad del banco.
+- **`/cuadrilla`**: la cuadrilla activa los avisos, confirma que va en camino y termina el trabajo.
+- **`/presentador`**: el recorrido en vivo para proyectar en la demo.
+- **`/cuenta`**: la cuenta CLABE del negocio y el cartel con el QR de pedidos.
+- **`/pedir`**: el formulario público de pedidos (sin token).
 
 ## Dónde van tus credenciales de Pey
 
@@ -115,7 +124,8 @@ producción con montos de $1.
 | GET    | `/api/settings/bank-account`         | negocio               | Cuenta CLABE del negocio y su estado CoDi en Banxico.                                   |
 | POST   | `/api/settings/bank-account`         | negocio               | Registra la CLABE en Pey (`alias`, `holderName`, `clabe`, `entity`, `taxId?`).          |
 | POST   | `/api/settings/bank-account/refresh` | negocio               | Pregunta a Pey por el estado del alta.                                                  |
-| GET    | `/api/board/stream?token=`           | negocio               | SSE del tablero del equipo.                                                             |
+| POST   | `/api/board/session`                 | negocio               | Cookie HttpOnly para abrir el SSE del tablero (el token nunca va en la URL).            |
+| GET    | `/api/board/stream`                  | negocio               | SSE del tablero (cookie de sesión o Bearer).                                            |
 | GET    | `/api/quotes/:id`                    | cliente (enlace)      | Vista de la cotización: lo que toca pagar, pagos, cuadrilla.                            |
 | POST   | `/api/quotes/:id/payment-requests`   | cliente               | `{ "channel": "qr" }`, `{ "channel": "push", "phone": "…" }` o `{ "channel": "link" }`. |
 | GET    | `/api/quotes/:id/stream`             | cliente               | SSE: la pantalla cambia sola cuando llega el pago.                                      |
@@ -132,13 +142,21 @@ pnpm check            # tipos + lint (fronteras de capas) + prettier + pruebas u
 pnpm smoke:live       # producción sin mover dinero: túnel, webhook, SSE, CSP y entregas recientes
 pnpm e2e              # Playwright: recorrido real, validación y axe WCAG 2.2 AA (escritorio y celular, claro y oscuro)
 pnpm --filter @arranca/api test:coverage
+pnpm capturas         # regenera docs/capturas
 ```
+
+**Hoy:** 129 pruebas de API (unitarias e integración), 16 de web y 46 E2E con axe. `pnpm audit --prod`
+sin vulnerabilidades conocidas.
 
 - **Arquitectura limpia** (dominio → aplicación → infraestructura/presentación → main), con fronteras
   verificadas por ESLint. Ver [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - **Husky:** `pre-commit` formatea lo que está en stage, `commit-msg` exige Conventional Commits y
   `pre-push` corre `pnpm check`.
 - **ADRs** en [docs/adr](docs/adr).
+- **Seguridad:** firma Standard Webhooks sobre el cuerpo crudo y confirmación con Pey; tokens y
+  firmas comparados en tiempo constante; el token del negocio nunca viaja en la URL (el SSE usa una
+  cookie HttpOnly derivada); tope de intentos fallidos y de pedidos públicos por IP; CSP estricta;
+  la CLABE se guarda enmascarada; los avisos push solo van a servicios push conocidos (anti-SSRF).
 
 ## Roadmap por iteraciones
 
@@ -153,3 +171,4 @@ pnpm --filter @arranca/api test:coverage
 | 7   | La cuadrilla se entera          | Aviso Web Push (VAPID) al celular de la cuadrilla cuando el pago arranca el trabajo, solo a servicios push conocidos (anti-SSRF). Vista `/cuadrilla` con «Confirmar: vamos en camino», que el cliente ve en vivo. Service worker y manifiesto. ADR 0013.                                                            | ✅ hecha                             |
 | 8   | Cobro al entregar               | «Terminamos: cobrar saldo» en la vista de cuadrilla: trabajo terminado (idempotente) y solicitud CoDi del saldo al celular del cliente, que la ve en vivo; al pagar se liquida y se sella. Un solo anuncio por cambio en la pantalla del cliente. ADR 0014.                                                         | ✅ hecha                             |
 | 9   | Pedidos por QR o WhatsApp       | Página pública `/pedir` (escrita o dictada) con campo trampa y tope por IP; bandeja en vivo del negocio, «Armar cotización» con la IA y el pedido ligado a su cotización; cartel imprimible con el QR de pedidos. Cubre los casos 01 y 02. ADR 0015.                                                                | ✅ hecha                             |
+| 10  | Pulido para la entrega          | Revisión de seguridad: el token del negocio fuera de la URL (cookie HttpOnly del SSE) y tope de intentos fallidos; `pnpm audit` limpio. Capturas reales generadas con Playwright (`pnpm capturas`) y README para el jurado con los cinco casos del reto. ADR 0016.                                                  | ✅ hecha                             |
