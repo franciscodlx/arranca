@@ -38,6 +38,8 @@ function describe(e: BoardEvent): string | null {
       return `Cobro enviado (${channelLabel(e.channel)}) por ${formatMoney(e.amountCents / 100)}`;
     case 'CrewAcknowledged':
       return `${e.crew} confirmó: va en camino`;
+    case 'JobCompleted':
+      return `${e.crew} terminó el trabajo: se cobra el saldo`;
     case 'CodiAccountActivated':
       return 'Cuenta CoDi del negocio activa: los cobros llegan a tu CLABE';
     case 'QuoteFullyPaid':
@@ -137,6 +139,7 @@ function JobBoard() {
                     ` · ${formatBankLatency(j.paymentToStartMs)} después del pago`}
                   {j.via === 'conciliacion' && ' · por conciliación'}
                   {j.acknowledgedAt && ` · confirmó ${formatTime(j.acknowledgedAt)}`}
+                  {j.completedAt && ` · terminó ${formatTime(j.completedAt)}`}
                 </span>
               </li>
             ))}

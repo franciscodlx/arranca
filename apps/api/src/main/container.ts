@@ -1,4 +1,5 @@
 import type { Clock, IdGenerator, PaymentGateway, PushSender, QuoteDrafter } from '../application/ports.js';
+import { CompleteJob } from '../application/use-cases/complete-job.js';
 import { CrewDispatch } from '../application/use-cases/crew-dispatch.js';
 import { ephemeralVapidKeys, WebPushSender } from '../infrastructure/push/web-push-sender.js';
 import { DraftQuote } from '../application/use-cases/draft-quote.js';
@@ -185,25 +186,38 @@ export function buildContainer(config: AppConfig, logger: Logger, overrides: Con
       }
     : undefined;
 
+  const requestPayment = new RequestPayment(
+    quotes,
+    requests,
+    gateway,
+    ids,
+    clock,
+    {
+      businessName: config.businessName,
+      expiresInSeconds: config.paymentExpirationSeconds,
+      maxRequestsPerQuote: config.maxRequestsPerQuote,
+      publicBaseUrl: config.publicBaseUrl,
+    },
+    bus,
+    accountsRepo,
+  );
+  const completeJob = new CompleteJob({
+    jobs,
+    quotes,
+    requestPayment,
+    publisher: bus,
+    clock,
+    onBalanceError: (err) => {
+      logger.warn({ err }, 'no se pudo mandar la solicitud del saldo');
+    },
+  });
+
   const app = createHttpApp({
     createQuote: new CreateQuote({ quotes, loyalty, loyaltyPolicy, uow, ids, clock, publisher: bus }),
     draftQuote,
     loyaltySummary,
-    requestPayment: new RequestPayment(
-      quotes,
-      requests,
-      gateway,
-      ids,
-      clock,
-      {
-        businessName: config.businessName,
-        expiresInSeconds: config.paymentExpirationSeconds,
-        maxRequestsPerQuote: config.maxRequestsPerQuote,
-        publicBaseUrl: config.publicBaseUrl,
-      },
-      bus,
-      accountsRepo,
-    ),
+    requestPayment,
+    completeJob,
     businessAccount,
     crewDispatch,
     handleNotification,

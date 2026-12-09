@@ -31,6 +31,9 @@ Además:
 - **La cuadrilla se entera y confirma:** al confirmarse el pago, llega un aviso push al celular de
   la cuadrilla. En `/cuadrilla` pulsan «Confirmar: vamos en camino» y el cliente lo ve en vivo.
   [ADR 0013](docs/adr/0013-cuadrilla-avisos-push.md)
+- **Cobro al entregar sin que el cliente busque nada:** la cuadrilla pulsa «Terminamos: cobrar
+  saldo» y al cliente le llega la solicitud CoDi del saldo a su celular. Al pagarla se liquida la
+  cotización y se gana el sello. [ADR 0014](docs/adr/0014-cobro-al-entregar.md)
 - **Modo presentador:** `/presentador` proyecta el recorrido, que se marca solo paso a paso, y mide
   **del pago al arranque**, lo cobrado y los cargos repetidos bloqueados. Incluye un QR para que el
   público lo siga desde su celular. Guion de 3 minutos en [`docs/GUION-DEMO.md`](docs/GUION-DEMO.md).
@@ -102,6 +105,7 @@ producción con montos de $1.
 | GET    | `/api/metrics`                       | negocio           | Pago → arranque (mediana, p95), cobrado, duplicados bloqueados.                         |
 | GET    | `/api/crews`                         | negocio           | Cuadrillas y llave pública VAPID (null si no hay avisos).                               |
 | POST   | `/api/crews/subscriptions`           | negocio           | `{ crew, subscription }`: este celular recibe los avisos.                               |
+| POST   | `/api/jobs/:id/complete`             | negocio           | Trabajo terminado: manda la solicitud del saldo al celular.                             |
 | POST   | `/api/jobs/:id/ack`                  | negocio           | La cuadrilla confirma que va en camino (idempotente).                                   |
 | GET    | `/api/settings/bank-account`         | negocio           | Cuenta CLABE del negocio y su estado CoDi en Banxico.                                   |
 | POST   | `/api/settings/bank-account`         | negocio           | Registra la CLABE en Pey (`alias`, `holderName`, `clabe`, `entity`, `taxId?`).          |
@@ -142,3 +146,4 @@ pnpm --filter @arranca/api test:coverage
 | 5   | Pulido de demo                  | Modo presentador (`/presentador`): recorrido que se marca solo, QR para el público y Screen Wake Lock. Métricas desde los datos guardados: pago → arranque (con la precisión de segundos de Pey), cotización → arranque, cobrado y cargos repetidos bloqueados. Guion de 3 minutos con plan B. ADR 0011.            | ✅ hecha                             |
 | 6   | Cuenta CoDi y enlace de pago    | Registro de la CLABE del negocio en Pey (`POST /bank-account`, dígito verificador, CLABE enmascarada) y su activación por `bank.account.updated`; los cobros CoDi usan su `bankAccountId`. Enlace de pago de Pey como tercer canal (`payment_link.status_updated`, conciliación con `GET /payment-link`). ADR 0012. | ✅ hecha                             |
 | 7   | La cuadrilla se entera          | Aviso Web Push (VAPID) al celular de la cuadrilla cuando el pago arranca el trabajo, solo a servicios push conocidos (anti-SSRF). Vista `/cuadrilla` con «Confirmar: vamos en camino», que el cliente ve en vivo. Service worker y manifiesto. ADR 0013.                                                            | ✅ hecha                             |
+| 8   | Cobro al entregar               | «Terminamos: cobrar saldo» en la vista de cuadrilla: trabajo terminado (idempotente) y solicitud CoDi del saldo al celular del cliente, que la ve en vivo; al pagar se liquida y se sella. Un solo anuncio por cambio en la pantalla del cliente. ADR 0014.                                                         | ✅ hecha                             |

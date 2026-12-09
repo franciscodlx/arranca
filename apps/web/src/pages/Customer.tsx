@@ -36,28 +36,37 @@ export function Customer({ id, info }: { id: string; info: ServerInfo | null }) 
     setLive,
   );
 
-  // Anuncia los cambios que llegan en vivo (una sola región «polite» para toda la página).
+  // Anuncia los cambios que llegan en vivo en UN solo mensaje: la región «polite» es única y un
+  // segundo anuncio taparía al primero (p. ej. «todo pagado» y «ganaste un sello» llegan juntos).
   useEffect(() => {
     const before = previous.current;
     previous.current = quote;
     if (!before || !quote) return;
+    const parts: string[] = [];
     if (before.status === 'AWAITING_DEPOSIT' && quote.status !== 'AWAITING_DEPOSIT') {
-      announce(`Pago recibido. Tu trabajo arrancó. ${statusSentence(quote)}`);
+      parts.push(`Pago recibido. Tu trabajo arrancó. ${statusSentence(quote)}`);
     } else if (before.status !== 'PAID_IN_FULL' && quote.status === 'PAID_IN_FULL') {
-      announce('Pago recibido. Todo pagado, gracias.');
+      parts.push('Pago recibido. Todo pagado, gracias.');
     } else if (quote.paid > before.paid) {
-      announce(`Recibimos ${formatMoney(quote.paid - before.paid)}. ${statusSentence(quote)}`);
+      parts.push(`Recibimos ${formatMoney(quote.paid - before.paid)}. ${statusSentence(quote)}`);
     }
-    if (!before.job?.acknowledgedAt && quote.job?.acknowledgedAt) {
-      announce(`${quote.job.crew} confirmó: va en camino.`);
+    if (!before.job?.completedAt && quote.job?.completedAt) {
+      parts.push(
+        quote.status === 'PAID_IN_FULL'
+          ? 'Tu trabajo está terminado.'
+          : `Tu trabajo está terminado. Falta el saldo de ${formatMoney(quote.due.amount)}.`,
+      );
+    } else if (!before.job?.acknowledgedAt && quote.job?.acknowledgedAt) {
+      parts.push(`${quote.job.crew} confirmó: va en camino.`);
     }
     if (before.loyalty && quote.loyalty && quote.loyalty.stamps > before.loyalty.stamps) {
-      announce(
+      parts.push(
         quote.loyalty.rewardsAvailable > before.loyalty.rewardsAvailable
           ? `¡Ganaste ${String(quote.loyalty.rewardPercent)} % de descuento para tu próximo trabajo!`
           : `Ganaste un sello: llevas ${String(quote.loyalty.progress)} de ${String(quote.loyalty.goal)}.`,
       );
     }
+    if (parts.length > 0) announce(parts.join(' '));
   }, [quote]);
 
   if (notFound) {
@@ -114,9 +123,14 @@ export function Customer({ id, info }: { id: string; info: ServerInfo | null }) 
         </div>
       </section>
 
-      {/* key: cuando entra un pago, la sección se reinicia (el cobro anterior ya no está activo). */}
+      {/* key: la sección se reinicia cuando entra un pago (el cobro anterior ya no está activo) o
+          cuando aparece un cobro nuevo, p. ej. la solicitud del saldo que manda la cuadrilla. */}
       {quote.status !== 'PAID_IN_FULL' && (
-        <PaySection key={quote.paid} quote={quote} simulator={info?.mode === 'simulator'} />
+        <PaySection
+          key={`${String(quote.paid)}-${quote.activeRequest?.id ?? ''}`}
+          quote={quote}
+          simulator={info?.mode === 'simulator'}
+        />
       )}
 
       <section className="card" aria-labelledby="progress-title">

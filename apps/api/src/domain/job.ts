@@ -16,6 +16,8 @@ export interface Job {
   readonly via?: PaymentVia;
   /** Cuando la cuadrilla confirmó que va en camino (iteración 7). */
   readonly acknowledgedAt?: Date;
+  /** Cuando la cuadrilla marcó el trabajo como terminado (iteración 8: cobro al entregar). */
+  readonly completedAt?: Date;
 }
 
 /**

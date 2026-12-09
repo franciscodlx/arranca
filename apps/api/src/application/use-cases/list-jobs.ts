@@ -11,6 +11,7 @@ export interface JobView {
   paymentToStartMs: number | null;
   via: PaymentVia | null;
   acknowledgedAt: string | null;
+  completedAt: string | null;
 }
 
 export const toJobView = (j: Job): JobView => ({
@@ -23,6 +24,7 @@ export const toJobView = (j: Job): JobView => ({
   paymentToStartMs: paymentToStartMs(j),
   via: j.via ?? null,
   acknowledgedAt: j.acknowledgedAt?.toISOString() ?? null,
+  completedAt: j.completedAt?.toISOString() ?? null,
 });
 
 /** Tablero del equipo: trabajos que arrancaron porque el pago se confirmó. */

@@ -23,7 +23,12 @@ export interface QuoteView {
   balance: number;
   due: { amount: number; purpose: PaymentPurpose };
   payments: { amount: number; channel: PaymentChannel; paidAt: string }[];
-  job: { crew: string; dispatchedAt: string; acknowledgedAt: string | null } | null;
+  job: {
+    crew: string;
+    dispatchedAt: string;
+    acknowledgedAt: string | null;
+    completedAt: string | null;
+  } | null;
   activeRequest: PaymentRequestView | null;
   startedAt: string | null;
   createdAt: string;
@@ -98,6 +103,7 @@ export function toQuoteView(
           crew: job.crew,
           dispatchedAt: job.dispatchedAt.toISOString(),
           acknowledgedAt: job.acknowledgedAt?.toISOString() ?? null,
+          completedAt: job.completedAt?.toISOString() ?? null,
         }
       : null,
     activeRequest: active ? toPaymentRequestView(active) : null,

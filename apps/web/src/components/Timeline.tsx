@@ -29,6 +29,13 @@ export function Timeline({ quote }: { quote: QuoteView }) {
         : 'Le avisamos a su celular; confirma al salir',
     },
     {
+      done: quote.job?.completedAt != null,
+      title: 'Trabajo terminado',
+      detail: quote.job?.completedAt
+        ? `Terminó a las ${formatTime(quote.job.completedAt)}`
+        : 'La cuadrilla lo marca al entregar',
+    },
+    {
       done: quote.status === 'PAID_IN_FULL',
       title: 'Saldo al entregar',
       detail:

@@ -1,15 +1,16 @@
 import { expect, test } from '@playwright/test';
 import { ADMIN_TOKEN } from '../playwright.config';
-import { audit, createQuoteViaApi, enterAsBusiness, unique } from './helpers';
+import { audit, createQuoteViaApi, enterAsBusiness, unique, uniquePhone } from './helpers';
 
 const auth = { Authorization: `Bearer ${ADMIN_TOKEN}` };
 
-test('la cuadrilla ve el trabajo pagado, confirma y el cliente lo ve en vivo', async ({
+test('la cuadrilla confirma, termina y el saldo se cobra solo: el cliente lo ve todo en vivo', async ({
   browser,
   request,
 }) => {
   const title = unique('Cuadrilla');
-  const id = await createQuoteViaApi(request, title);
+  const phoneNumber = uniquePhone();
+  const id = await createQuoteViaApi(request, title, phoneNumber);
   const charge = await request.post(`/api/quotes/${id}/payment-requests`, { data: { channel: 'qr' } });
   const { id: paymentRequestId } = (await charge.json()) as { id: string };
   await request.post('/dev/pey/simulate', { data: { paymentRequestId } });
@@ -34,12 +35,28 @@ test('la cuadrilla ve el trabajo pagado, confirma y el cliente lo ve en vivo', a
   await audit(phone);
 
   await job.getByRole('button', { name: 'Confirmar: vamos en camino' }).click();
-  await expect(job.getByText(/Confirmado a las/)).toBeVisible();
-  await expect(phone.getByTestId('announcer')).toContainText('ya sabe que van en camino');
+  await expect(job.getByText(/En camino desde las/)).toBeVisible();
 
   await expect(customer.getByText(/Confirmó a las/)).toBeVisible();
   await expect(customer.getByTestId('announcer')).toContainText(`${crew} confirmó: va en camino.`);
   await audit(customer);
+
+  // Cobro al entregar: la cuadrilla termina y al cliente le llega la solicitud del saldo.
+  await job.getByRole('button', { name: 'Terminamos: cobrar saldo' }).click();
+  await expect(job.getByTestId('balance-result')).toContainText(
+    `la solicitud del saldo por $2,400.00 a ••• ••• ${phoneNumber.slice(-4)}`,
+  );
+  await expect(job.getByText(/Terminado a las/)).toBeVisible();
+  await audit(phone);
+
+  await expect(customer.getByText(/Terminó a las/)).toBeVisible();
+  await expect(customer.getByTestId('active-request')).toContainText('Te llegó una solicitud');
+  const { activeRequest } = (await (await request.get(`/api/quotes/${id}`)).json()) as {
+    activeRequest: { id: string; purpose: string };
+  };
+  expect(activeRequest.purpose).toBe('BALANCE');
+  await request.post('/dev/pey/simulate', { data: { paymentRequestId: activeRequest.id } });
+  await expect(customer.getByTestId('announcer')).toContainText('Todo pagado');
   await context.close();
 });
 

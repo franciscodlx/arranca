@@ -34,7 +34,12 @@ export interface QuoteView {
   balance: number;
   due: { amount: number; purpose: 'DEPOSIT' | 'BALANCE' };
   payments: { amount: number; channel: Channel; paidAt: string }[];
-  job: { crew: string; dispatchedAt: string; acknowledgedAt: string | null } | null;
+  job: {
+    crew: string;
+    dispatchedAt: string;
+    acknowledgedAt: string | null;
+    completedAt: string | null;
+  } | null;
   activeRequest: PaymentRequestView | null;
   startedAt: string | null;
   createdAt: string;
@@ -70,6 +75,15 @@ export interface JobView {
   via: 'webhook' | 'conciliacion' | null;
   /** Cuando la cuadrilla confirmó que va en camino. */
   acknowledgedAt: string | null;
+  /** Cuando la cuadrilla terminó en la obra. */
+  completedAt: string | null;
+}
+
+export interface CompleteJobResult {
+  completed: boolean;
+  balance: 'sent' | 'no-phone' | 'nothing-due' | 'failed' | 'already-completed';
+  phoneMasked?: string;
+  amount?: number;
 }
 
 export interface LatencyStats {
@@ -197,6 +211,11 @@ export const api = {
       method: 'POST',
       admin: true,
       body: { crew, subscription },
+    }),
+  completeJob: (jobId: string) =>
+    request<CompleteJobResult>(`/api/jobs/${encodeURIComponent(jobId)}/complete`, {
+      method: 'POST',
+      admin: true,
     }),
   acknowledgeJob: (jobId: string) =>
     request<{ acknowledged: boolean }>(`/api/jobs/${encodeURIComponent(jobId)}/ack`, {

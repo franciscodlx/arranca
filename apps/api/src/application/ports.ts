@@ -34,6 +34,8 @@ export interface JobRepository {
   list(): Job[];
   /** Marca la confirmación de la cuadrilla. false si ya estaba confirmado (idempotente). */
   acknowledge(jobId: string, at: Date): boolean;
+  /** Marca el trabajo como terminado. false si ya lo estaba (idempotente). */
+  complete(jobId: string, at: Date): boolean;
 }
 
 /** Libro de cargos aplicados. La clave primaria es el transactionId de Pey. */

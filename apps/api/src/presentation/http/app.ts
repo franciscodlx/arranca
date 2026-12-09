@@ -3,6 +3,7 @@ import helmet from 'helmet';
 import type { EventStream } from '../../application/ports.js';
 import type { CreateQuote } from '../../application/use-cases/create-quote.js';
 import type { ManageBusinessAccount } from '../../application/use-cases/business-account.js';
+import type { CompleteJob } from '../../application/use-cases/complete-job.js';
 import type { CrewDispatch } from '../../application/use-cases/crew-dispatch.js';
 import type { DemoMetrics } from '../../application/use-cases/demo-metrics.js';
 import type { DraftQuote } from '../../application/use-cases/draft-quote.js';
@@ -46,6 +47,7 @@ export interface HttpDeps {
   listJobs: ListJobs;
   businessAccount: ManageBusinessAccount;
   crewDispatch: CrewDispatch;
+  completeJob: CompleteJob;
   metrics: { execute(): DemoMetrics };
   events: EventStream;
   adminToken: string;
@@ -155,6 +157,11 @@ export function createHttpApp(deps: HttpDeps): Express {
     res.json(deps.crewDispatch.acknowledge(String(req.params['id'])));
   });
 
+  // Cobro al entregar: la cuadrilla termina y se manda la solicitud del saldo al cliente.
+  app.post('/api/jobs/:id/complete', admin, async (req, res) => {
+    res.json(await deps.completeJob.execute(String(req.params['id'])));
+  });
+
   // ── Cuenta CLABE del negocio en Pey (ADR 0012) ──
   app.get('/api/settings/bank-account', admin, (_req, res) => {
     res.json({ account: deps.businessAccount.current() });
@@ -196,7 +203,11 @@ export function createHttpApp(deps: HttpDeps): Express {
     send('jobs', deps.listJobs.execute());
     unsubscribe = deps.events.subscribe((event) => {
       send('domain', event);
-      if (event.type === 'JobDispatched' || event.type === 'CrewAcknowledged') {
+      if (
+        event.type === 'JobDispatched' ||
+        event.type === 'CrewAcknowledged' ||
+        event.type === 'JobCompleted'
+      ) {
         send('jobs', deps.listJobs.execute());
       }
     });

@@ -16,6 +16,7 @@ activada y pantalla del cliente en vivo. Guía de usuario: `README.md`. Arquitec
 - **Lealtad (ADR 0010):** el sello va en `PaymentApplier` (en `QuoteFullyPaid`), nunca en otro lado.
 - **Cuenta CoDi y enlace (ADR 0012):** la CLABE completa nunca se guarda ni se devuelve (solo `clabeMasked`). Todo pago nuevo, también los del enlace, pasa por `PaymentApplier` con su `transactionId`. Registrar una cuenta en `live` es una acción real en Pey/Banxico: no lo hagas sin que el usuario lo pida.
 - **Cuadrilla (ADR 0013):** los avisos push salen de un oyente de `JobDispatched` (después del commit) y nunca lanzan. Solo se aceptan endpoints de servicios push conocidos (`isAllowedPushEndpoint`, anti-SSRF). En pruebas usa `overrides.push` con un doble; no mandes pushes reales.
+- **Cobro al entregar (ADR 0014):** `CompleteJob` marca terminado una sola vez y solo entonces pide el saldo con `RequestPayment`; el pago del saldo entra por `PaymentApplier` como cualquier otro. La pantalla del cliente anuncia cada cambio en un solo mensaje.
 - **Métricas (ADR 0011):** salen de los datos guardados (`summarizeJobs`, `GET /api/metrics`), nunca de analítica externa. Pey manda `datePaid` en segundos: la latencia pago → arranque se muestra con `formatBankLatency` (sin decimales). Guion de la demo: `docs/GUION-DEMO.md`.
 - **Producción:** `pnpm smoke:live` es de solo lectura y se puede correr. Para consultar la base de nitro-lab, envía un script a `docker compose exec -T app node -` y saca solo conteos y estados, nunca datos de clientes.
 

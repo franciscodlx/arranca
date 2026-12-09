@@ -31,8 +31,10 @@ notificación «Nuevo trabajo». Tócala, pulsa **Confirmar: vamos en camino** y
 público cambian a «La cuadrilla va en camino». Es el cierre más fuerte: el pago activó a un equipo
 de verdad.
 
-**Opcional si sobra tiempo:** cobrar el saldo ($1) con «cóbrame en mi celular». Se marca el paso 5
-y, si el cliente dio su celular, gana un sello de cliente frecuente.
+**Opcional si sobra tiempo:** en el celular de la cuadrilla, **Terminamos: cobrar saldo**. Al
+cliente le llega la solicitud del saldo ($1) a su app del banco. Al pagarla, se marca el paso 5, se
+liquida la cotización y gana un sello de cliente frecuente. Para esto la cotización necesita el
+celular del cliente.
 
 ## Si algo falla en vivo
 

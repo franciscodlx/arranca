@@ -91,6 +91,8 @@ const MIGRATIONS: readonly string[] = [
      created_at TEXT NOT NULL
    );
    CREATE INDEX push_subscriptions_crew ON push_subscriptions(crew);`,
+  // Iteración 8: cobro al entregar (la cuadrilla marca el trabajo como terminado).
+  `ALTER TABLE jobs ADD COLUMN completed_at TEXT;`,
 ];
 
 export function openDatabase(path: string): Db {
@@ -279,6 +281,7 @@ interface JobRow {
   quoted_at: string | null;
   via: string | null;
   acknowledged_at: string | null;
+  completed_at: string | null;
 }
 
 const toJob = (r: JobRow): Job => ({
@@ -292,6 +295,7 @@ const toJob = (r: JobRow): Job => ({
   ...(r.quoted_at ? { quotedAt: new Date(r.quoted_at) } : {}),
   ...(r.via === 'webhook' || r.via === 'conciliacion' ? { via: r.via } : {}),
   ...(r.acknowledged_at ? { acknowledgedAt: new Date(r.acknowledged_at) } : {}),
+  ...(r.completed_at ? { completedAt: new Date(r.completed_at) } : {}),
 });
 
 export class SqliteJobRepository implements JobRepository {
@@ -335,6 +339,18 @@ export class SqliteJobRepository implements JobRepository {
       this.db
         .prepare('UPDATE jobs SET acknowledged_at = ? WHERE id = ? AND acknowledged_at IS NULL')
         .run(at.toISOString(), jobId).changes === 1
+    );
+  }
+
+  complete(jobId: string, at: Date): boolean {
+    // Terminar implica haber llegado: si nadie confirmó antes, la confirmación queda en la misma hora.
+    return (
+      this.db
+        .prepare(
+          `UPDATE jobs SET completed_at = ?, acknowledged_at = COALESCE(acknowledged_at, ?)
+           WHERE id = ? AND completed_at IS NULL`,
+        )
+        .run(at.toISOString(), at.toISOString(), jobId).changes === 1
     );
   }
 }

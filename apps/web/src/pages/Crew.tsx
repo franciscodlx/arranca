@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { api, ApiError, type JobView } from '../api';
+import { api, ApiError, type CompleteJobResult, type JobView } from '../api';
 import { AdminGate } from '../components/AdminGate';
 import { Layout } from '../components/Layout';
 import { useAdminSession } from '../lib/admin-session';
 import { announce } from '../lib/announcer';
-import { formatTime } from '../lib/format';
+import { formatMoney, formatTime } from '../lib/format';
 import { currentSubscription, enablePush, pushSupport } from '../lib/push';
 import { useEventSource } from '../lib/use-event-source';
 
@@ -36,6 +36,7 @@ function CrewView() {
     return Notification.permission === 'denied' ? 'denied' : 'checking';
   });
   const [busy, setBusy] = useState<string | null>(null);
+  const [results, setResults] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [denied, setDenied] = useState(false);
   const { reject } = useAdminSession();
@@ -107,6 +108,26 @@ function CrewView() {
       announce(`Avisos activados para ${name}.`);
     } catch (err) {
       fail(err);
+    }
+  };
+
+  const complete = async (job: JobView) => {
+    setBusy(job.id);
+    setError(null);
+    try {
+      const r = await api.completeJob(job.id);
+      const text = balanceText(r, job.customerName);
+      setResults((prev) => ({ ...prev, [job.id]: text }));
+      announce(`Trabajo terminado. ${text}`);
+      setJobs((prev) =>
+        prev.map((j) =>
+          j.id === job.id ? { ...j, completedAt: j.completedAt ?? new Date().toISOString() } : j,
+        ),
+      );
+    } catch (err) {
+      fail(err);
+    } finally {
+      setBusy(null);
     }
   };
 
@@ -206,8 +227,20 @@ function CrewView() {
                   <strong>{j.title}</strong>
                   <span>{j.customerName}</span>
                   <span className="muted">Anticipo pagado · arrancó {formatTime(j.dispatchedAt)}</span>
-                  {j.acknowledgedAt ? (
-                    <span className="crew">✓ Confirmado a las {formatTime(j.acknowledgedAt)}</span>
+                  {j.completedAt ? (
+                    <span className="crew">✓ Terminado a las {formatTime(j.completedAt)}</span>
+                  ) : j.acknowledgedAt ? (
+                    <>
+                      <span className="crew">✓ En camino desde las {formatTime(j.acknowledgedAt)}</span>
+                      <button
+                        type="button"
+                        className="primary"
+                        disabled={busy === j.id}
+                        onClick={() => void complete(j)}
+                      >
+                        Terminamos: cobrar saldo
+                      </button>
+                    </>
                   ) : (
                     <button
                       type="button"
@@ -217,6 +250,11 @@ function CrewView() {
                     >
                       Confirmar: vamos en camino
                     </button>
+                  )}
+                  {results[j.id] && (
+                    <span className="muted" data-testid="balance-result">
+                      {results[j.id]}
+                    </span>
                   )}
                 </li>
               ))}
@@ -231,4 +269,20 @@ function CrewView() {
       )}
     </>
   );
+}
+
+/** Lo que la cuadrilla le dice al cliente en la obra, según qué pasó con el saldo. */
+function balanceText(r: CompleteJobResult, customer: string): string {
+  switch (r.balance) {
+    case 'sent':
+      return `Le llegó a ${customer} la solicitud del saldo${r.amount ? ` por ${formatMoney(r.amount)}` : ''} a ${r.phoneMasked ?? 'su celular'}: que la acepte en su app del banco.`;
+    case 'no-phone':
+      return `${customer} no dejó celular: que pague el saldo desde su enlace.`;
+    case 'nothing-due':
+      return 'Ya estaba todo pagado.';
+    case 'failed':
+      return `No se pudo mandar la solicitud del saldo; ${customer} puede pagarlo desde su enlace.`;
+    case 'already-completed':
+      return 'Este trabajo ya estaba terminado.';
+  }
 }
