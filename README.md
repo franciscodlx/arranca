@@ -44,7 +44,7 @@ Las capturas se regeneran con `pnpm capturas` (Playwright contra el simulador).
 - **Tres barreras contra cumplir dos veces** y **conciliación** con la API de Pey si un webhook se pierde. [ADR 0002](docs/adr/0002-confirmacion-e-idempotencia.md) · [ADR 0008](docs/adr/0008-conciliacion-con-pey.md)
 - **Cliente frecuente:** un sello por trabajo pagado y descuento en el siguiente. [ADR 0010](docs/adr/0010-lealtad-propia.md)
 - **Cuenta CoDi del negocio** (registro de la CLABE en Pey) y **enlace de pago** como tercer canal. [ADR 0012](docs/adr/0012-cuenta-codi-y-enlace-de-pago.md)
-- **Modo presentador** que mide del pago al arranque, con la precisión real que da Pey. [ADR 0011](docs/adr/0011-metricas-y-modo-presentador.md) · [Guion de 3 minutos](docs/GUION-DEMO.md)
+- **Modo presentador** que mide del pago al arranque, con la precisión real que da Pey. [ADR 0011](docs/adr/0011-metricas-y-modo-presentador.md) · [Guion de 3 minutos](docs/GUION-DEMO.md) · [Pitch](docs/PITCH.md)
 - **Accesible de verdad:** cada pantalla pasa axe WCAG 2.2 AA en escritorio y celular, claro y oscuro; lectura en voz alta y anuncios para lector de pantalla.
 
 ```
