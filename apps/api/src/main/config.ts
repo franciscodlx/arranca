@@ -153,8 +153,10 @@ function vapidFrom(
   simulator: boolean,
 ): AppConfig['vapid'] {
   if (e.VAPID_PUBLIC_KEY && e.VAPID_PRIVATE_KEY) {
+    // Un VAPID_SUBJECT vacío en el .env cuenta como no definido: web-push lo rechaza.
+    const configured = e.VAPID_SUBJECT?.trim() === '' ? undefined : e.VAPID_SUBJECT?.trim();
     const subject =
-      e.VAPID_SUBJECT ??
+      configured ??
       (e.PUBLIC_BASE_URL.startsWith('https://') ? e.PUBLIC_BASE_URL : 'https://arranca.invalid');
     return { publicKey: e.VAPID_PUBLIC_KEY, privateKey: e.VAPID_PRIVATE_KEY, subject };
   }
